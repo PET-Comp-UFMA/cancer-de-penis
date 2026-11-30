@@ -4,6 +4,7 @@ import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import PublishRoundedIcon from "@mui/icons-material/PublishRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import UnpublishedRoundedIcon from "@mui/icons-material/UnpublishedRounded";
@@ -35,6 +36,7 @@ import {
   updateFormStatus,
   type FormListItem,
 } from "./api";
+import { canEditForm } from "../domain/form-lifecycle";
 
 const PAGE_SIZE = 6;
 const FOREST_GREEN = "#015D67";
@@ -88,6 +90,7 @@ function FormRow({
   const status = statusColor(form);
   const incomplete = form.definitionState === "incomplete";
   const isPublished = form.status === "published";
+  const editable = canEditForm(form.status);
   // The public route resolves any published catalogKey generically (see
   // getServerPublicFormDefinition) — preview just needs the form published,
   // not a hardcoded allowlist of catalog keys.
@@ -176,7 +179,7 @@ function FormRow({
         </Typography>
       </Box>
 
-      <Box sx={{ alignItems: "center", display: "flex", gap: 1, justifyContent: "flex-start" }}>
+      <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: editable ? 0 : 1, justifyContent: "flex-start" }}>
         <Tooltip title={previewHref ? "Visualizar formulário" : "Publique o formulário para poder visualizá-lo"}>
           <span>
             {previewHref ? (
@@ -216,6 +219,21 @@ function FormRow({
             </IconButton>
           </span>
         </Tooltip>
+        {editable && (
+          <Tooltip title="Editar formulário">
+            <span>
+              <IconButton
+                aria-label={`Editar ${form.title}`}
+                component={NextLink}
+                disabled={actionBusy}
+                href={`/admin/formularios/${form.id}`}
+                size="small"
+              >
+                <EditOutlinedIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
         <Tooltip title="Duplicar formulário (cria uma cópia editável)">
           <span>
             <IconButton

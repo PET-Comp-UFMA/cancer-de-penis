@@ -288,7 +288,7 @@ test('API cria, recarrega e publica uma definição completa com revisão', asyn
   assert.equal((await otherBrowser.request(`/api/formularios/${created.data.id}`)).status, 404);
 });
 
-test('formulário publicado uma vez nunca mais pode ser editado, mesmo despublicado', async () => {
+test('formulário despublicado pode ser editado e republicado com nova revisão', async () => {
   const owner = await account('forms.snapshot.owner');
   const browser = new Browser();
   assert.equal((await browser.login(owner.username)).status, 200);
@@ -317,17 +317,64 @@ test('formulário publicado uma vez nunca mais pode ser editado, mesmo despublic
 
   const unpublished = await browser.request(formUrl, { status: 'unpublished', expectedRevision: 0 }, 'PATCH');
   assert.equal(unpublished.status, 200);
+  assert.equal(unpublished.data.revision, 1);
   assert.equal(unpublished.data.everPublished, true);
   assert.equal((await new Browser().request(`/api/formularios/publicados/${address}`)).status, 404);
-  const stillBlocked = await browser.request(formUrl, { definition: edited, expectedRevision: 1 }, 'PATCH');
-  assert.equal(stillBlocked.status, 409);
-  assert.equal(stillBlocked.data.code, 'FORM_PUBLISHED_CANNOT_EDIT');
 
-  const republish = await browser.request(formUrl, { status: 'published', expectedRevision: 1 }, 'PATCH');
+  const editedV2 = await browser.request(formUrl, { definition: edited, expectedRevision: 1 }, 'PATCH');
+  assert.equal(editedV2.status, 200);
+  assert.equal(editedV2.data.revision, 2);
+  assert.equal(editedV2.data.definition.title, 'Versão v2');
+  assert.equal(editedV2.data.everPublished, true);
+
+  const staleEdit = await browser.request(
+    formUrl,
+    { definition: { ...edited, title: 'Versão obsoleta' }, expectedRevision: 1 },
+    'PATCH',
+  );
+  assert.equal(staleEdit.status, 409);
+  assert.equal(staleEdit.data.code, 'FORM_REVISION_CONFLICT');
+
+  const stalePublish = await browser.request(formUrl, { status: 'published', expectedRevision: 1 }, 'PATCH');
+  assert.equal(stalePublish.status, 409);
+  assert.equal(stalePublish.data.code, 'FORM_REVISION_CONFLICT');
+
+  const incomplete = { ...edited, title: 'Versão incompleta', questions: [] };
+  const incompleteEdit = await browser.request(formUrl, { definition: incomplete, expectedRevision: 2 }, 'PATCH');
+  assert.equal(incompleteEdit.status, 200);
+  assert.equal(incompleteEdit.data.revision, 3);
+  assert.equal(incompleteEdit.data.definitionState, 'incomplete');
+  const incompletePublish = await browser.request(formUrl, { status: 'published', expectedRevision: 3 }, 'PATCH');
+  assert.equal(incompletePublish.status, 409);
+  assert.equal(incompletePublish.data.code, 'FORM_NOT_READY');
+
+  const finalEdit = await browser.request(formUrl, { definition: edited, expectedRevision: 3 }, 'PATCH');
+  assert.equal(finalEdit.status, 200);
+  assert.equal(finalEdit.data.revision, 4);
+  assert.equal(finalEdit.data.definitionState, 'complete');
+
+  const republish = await browser.request(formUrl, { status: 'published', expectedRevision: 4 }, 'PATCH');
   assert.equal(republish.status, 200);
   assert.equal(republish.data.catalogKey, address);
+  assert.equal(republish.data.everPublished, true);
   const republished = await new Browser().request(`/api/formularios/publicados/${address}`);
-  assert.equal(republished.data.definition.title, 'Snapshot v1');
+  assert.equal(republished.status, 200);
+  assert.equal(republished.data.definition.title, 'Versão v2');
+  assert.equal(republished.data.publishedRevision, 4);
+  assert.equal(
+    (await new Browser().request(`/api/avaliacoes/${address}`, {
+      publishedRevision: 0,
+      answers: [{ questionId: 'q1', optionId: 'a2' }],
+    })).status,
+    409,
+  );
+  const evaluation = await new Browser().request(`/api/avaliacoes/${address}`, {
+    publishedRevision: 4,
+    answers: [{ questionId: 'q1', optionId: 'a2' }],
+  });
+  assert.equal(evaluation.status, 200);
+  assert.equal(evaluation.data.publishedRevision, 4);
+  assert.equal(evaluation.data.score, 1);
 });
 
 test('primeira publicação define o endereço /tela-avaliacao/<nome-do-formulario>, sem repetir', async () => {
