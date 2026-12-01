@@ -22,9 +22,9 @@ test('browser: temporary login, required password change, logout and mobile layo
       RETURNING id`,
     [await hash(password, { algorithm: 2, memoryCost: 19456, timeCost: 2, parallelism: 1 })]);
     await db.pool.query(`INSERT INTO app_private.admin_forms
-      (owner_id, catalog_key, title, description, status, definition_state)
-      VALUES ($1, 'PENRISK', 'PENRISK', 'Esta avaliação ajuda a identificar seu risco.', 'unpublished', 'incomplete'),
-             ($1, 'QUALIPEN', 'QUALIPEN', 'Esta avaliação ajuda a entender o impacto da doença.', 'unpublished', 'incomplete')`,
+      (owner_id, catalog_key, title, description, status, definition_state, published_at)
+      VALUES ($1, 'PENRISK', 'PENRISK', 'Esta avaliação ajuda a identificar seu risco.', 'unpublished', 'incomplete', now()),
+             ($1, 'QUALIPEN', 'QUALIPEN', 'Esta avaliação ajuda a entender o impacto da doença.', 'published', 'complete', now())`,
     [user.rows[0].id]);
     const base = `http://127.0.0.1:${await freePort()}`;
     app = await startNext(db.url, base);
@@ -55,6 +55,14 @@ test('browser: temporary login, required password change, logout and mobile layo
     await expect(page.getByRole('heading', { name: 'Meus Formulários', exact: true })).toBeVisible();
     await expect(page.getByTestId('form-row')).toHaveCount(2);
     await expect(page.getByText('Não publicado', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Editar QUALIPEN', exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: 'QUALIPEN', exact: true }).click();
+    await expect(page.getByText(/para editar, despublique-o/i)).toBeVisible();
+    await expect(page.getByTestId('save-form')).toBeDisabled();
+    await page.getByTestId('back-form').click();
+    await page.getByRole('link', { name: 'Editar PENRISK', exact: true }).click();
+    await expect(page.getByTestId('save-form')).toBeEnabled();
+    await page.getByTestId('back-form').click();
     await page.getByLabel('Buscar formulários', { exact: true }).fill('PENRISK');
     await expect(page.getByTestId('form-row')).toHaveCount(1);
     await page.getByLabel('Buscar formulários', { exact: true }).fill('');
