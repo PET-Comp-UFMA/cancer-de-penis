@@ -1,13 +1,17 @@
 import Image from "next/image";
 import { Box, Typography } from "@mui/material";
 
+const partnerTileHeight = 88;
+const partnerLabelHeight = 16;
+const partnerLabelGap = 16;
+
 const labelSx = {
-  mb: 2,
+  mb: `${partnerLabelGap}px`,
   color: "rgba(250, 252, 252, .8)",
   fontSize: 12,
   fontWeight: 600,
   letterSpacing: "1.92px",
-  lineHeight: "16px",
+  lineHeight: `${partnerLabelHeight}px`,
   textTransform: "uppercase",
 } as const;
 
@@ -15,7 +19,7 @@ const logoTileSx = {
   display: "grid",
   placeItems: "center",
   flexShrink: 0,
-  height: 88,
+  height: partnerTileHeight,
   borderRadius: "12px",
   "&:focus-visible": {
     outline: "2px solid #fff",
@@ -38,13 +42,23 @@ export default function Footer() {
             mx: "auto",
           }}
         >
-          <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "center", lg: "flex-start" }, gap: { xs: 1.5, sm: 3, lg: 4 }, minWidth: 0 }}>
-            <Box sx={{ flexShrink: 0, mt: { lg: "30px" }, lineHeight: 0 }}>
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: { xs: "column", sm: "row" },
+              alignItems: { xs: "center", lg: "flex-end" },
+              gap: { xs: 1.5, sm: 3, lg: 4 },
+              minWidth: 0,
+              minHeight: { lg: partnerLabelHeight + partnerLabelGap + partnerTileHeight },
+            }}
+          >
+            {/* Compensa a margem transparente inferior da marca no SVG. */}
+            <Box sx={{ flexShrink: 0, transform: { lg: "translateY(15px)" }, lineHeight: 0 }}>
               <Image src="/logo-avaliapen.svg" alt="AvaliaPen — Câncer de Pênis" width={210} height={90} unoptimized />
             </Box>
             <Typography
               component="p"
-              sx={{ maxWidth: 300, mt: { lg: "21px" }, fontSize: 14, fontWeight: 500, lineHeight: 1.6, textAlign: { xs: "center", sm: "left" } }}
+              sx={{ maxWidth: 300, transform: { lg: "translateY(5px)" }, fontSize: 14, fontWeight: 500, lineHeight: 1.6, textAlign: { xs: "center", sm: "left" } }}
             >
               Informações sobre a prevenção do câncer de pênis, questionários de avaliação e orientações para encontrar serviços de atendimento especializado.
             </Typography>
@@ -56,8 +70,8 @@ export default function Footer() {
               </Typography>
               <Box component="ul" sx={{ display: "flex", gap: 1.5, listStyle: "none", p: 0, m: 0 }}>
                 <Box component="li">
-                  <Box component="a" href="https://portalpadrao.ufma.br/site" sx={{ ...logoTileSx, width: 88 }}>
-                    <Image src="/footer-ufma.png" alt="Universidade Federal do Maranhão (UFMA)" width={64} height={64} unoptimized />
+                  <Box component="a" href="https://portalpadrao.ufma.br/site" sx={{ ...logoTileSx, width: partnerTileHeight }}>
+                    <Image src="/footer-ufma.png" alt="Universidade Federal do Maranhão (UFMA)" width={partnerTileHeight} height={partnerTileHeight} unoptimized />
                   </Box>
                 </Box>
                 <Box component="li">
