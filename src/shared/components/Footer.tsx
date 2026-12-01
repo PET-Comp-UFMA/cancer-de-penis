@@ -17,6 +17,10 @@ const logoTileSx = {
   flexShrink: 0,
   height: 88,
   borderRadius: "12px",
+  "&:focus-visible": {
+    outline: "2px solid #fff",
+    outlineOffset: 3,
+  },
 } as const;
 
 export default function Footer() {
@@ -34,7 +38,7 @@ export default function Footer() {
             mx: "auto",
           }}
         >
-          <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "center", lg: "flex-start" }, minWidth: 0 }}>
+          <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { xs: "center", lg: "flex-start" }, gap: { xs: 1.5, sm: 3, lg: 4 }, minWidth: 0 }}>
             <Box sx={{ flexShrink: 0, mt: { lg: "30px" }, lineHeight: 0 }}>
               <Image src="/logo-avaliapen.svg" alt="AvaliaPen — Câncer de Pênis" width={210} height={90} unoptimized />
             </Box>
@@ -51,11 +55,15 @@ export default function Footer() {
                 Realização
               </Typography>
               <Box component="ul" sx={{ display: "flex", gap: 1.5, listStyle: "none", p: 0, m: 0 }}>
-                <Box component="li" sx={{ ...logoTileSx, width: 88 }}>
-                  <Image src="/footer-ufma.png" alt="Universidade Federal do Maranhão (UFMA)" width={64} height={64} unoptimized />
+                <Box component="li">
+                  <Box component="a" href="https://portalpadrao.ufma.br/site" sx={{ ...logoTileSx, width: 88 }}>
+                    <Image src="/footer-ufma.png" alt="Universidade Federal do Maranhão (UFMA)" width={64} height={64} unoptimized />
+                  </Box>
                 </Box>
-                <Box component="li" sx={{ ...logoTileSx, bgcolor: "#fff", width: 126 }}>
-                  <Image src="/footer-clini.png" alt="Laboratório de Clinimetria e Reabilitação (CLINI)" width={92} height={40} unoptimized />
+                <Box component="li">
+                  <Box component="a" href="https://www.instagram.com/clini.ufma/" sx={{ ...logoTileSx, bgcolor: "#fff", width: 126 }}>
+                    <Image src="/footer-clini.png" alt="Laboratório de Clinimetria e Reabilitação (CLINI)" width={92} height={40} unoptimized />
+                  </Box>
                 </Box>
               </Box>
             </Box>
@@ -63,7 +71,7 @@ export default function Footer() {
               <Typography component="h2" id="footer-patrocinio" sx={{ ...labelSx, textAlign: { xs: "center", sm: "left" } }}>
                 Patrocínio
               </Typography>
-              <Box sx={{ ...logoTileSx, bgcolor: "#fff", width: 156 }}>
+              <Box component="a" href="https://www.fapema.br" sx={{ ...logoTileSx, bgcolor: "#fff", width: 156 }}>
                 <Image
                   src="/footer-fapema.png"
                   alt="Fundação de Amparo à Pesquisa e ao Desenvolvimento Científico e Tecnológico do Maranhão (FAPEMA)"
@@ -72,6 +80,9 @@ export default function Footer() {
                   unoptimized
                 />
               </Box>
+              <Typography component="p" sx={{ mt: 1.5, maxWidth: 156, color: "#fff", fontSize: 12, lineHeight: "16px", textAlign: { xs: "center", sm: "left" } }}>
+                Financiamento FAPEMA: Processo APP-02679/25
+              </Typography>
             </Box>
           </Box>
         </Box>
