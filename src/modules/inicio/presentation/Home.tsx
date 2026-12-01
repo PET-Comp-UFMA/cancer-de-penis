@@ -1,7 +1,6 @@
 import Head from "next/head";
 import { Box, Container, Typography, Button } from "@mui/material";
 import Header from "@/shared/components/Header";
-import Footer from "@/shared/components/Footer";
 
 export function HomeContent() {
   return (
@@ -161,7 +160,6 @@ export default function Home() {
       </Head>
       <Header />
       <HomeContent />
-      <Footer />
     </>
   );
 }

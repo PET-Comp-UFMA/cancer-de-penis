@@ -6,7 +6,6 @@ import {
   Link,
 } from "@mui/material";
 import Header from "@/shared/components/Header";
-import Footer from "@/shared/components/Footer";
 import AuthorsGrid from "./AuthorsGrid";
 import { workAuthors } from "../domain/authors";
 
@@ -80,7 +79,6 @@ export default function Autores() {
         </Container>
       </Box>
 
-      <Footer />
     </>
   );
 }

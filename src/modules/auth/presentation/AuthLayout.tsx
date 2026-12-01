@@ -10,7 +10,7 @@ export default function AuthLayout({
   children: ReactNode;
 }) {
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "#f4f8f8", py: { xs: 5, sm: 9 } }}>
+    <Box sx={{ bgcolor: "#f4f8f8", display: "flex", flex: 1, flexDirection: "column", py: { xs: 5, sm: 9 } }}>
       <Container maxWidth="sm">
         <Box sx={{ textAlign: "center", mb: 3 }}>
           <Image src="/logo-avaliapen.svg" alt="AvaliPen" width={190} height={64} priority style={{ width: "auto", height: 64 }} />

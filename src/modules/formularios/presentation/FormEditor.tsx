@@ -26,7 +26,7 @@ import { useRouter } from "next/router";
 import { ChangeEvent, useEffect, useId, useMemo, useState } from "react";
 import type { AuthUser } from "@/modules/auth/presentation/api";
 import { getSession, logout } from "@/modules/auth/presentation/api";
-import { AdminFooter, AdminHeader } from "@/modules/admin/presentation/AdminChrome";
+import { AdminHeader } from "@/modules/admin/presentation/AdminChrome";
 import { useLeaveGuard } from "@/shared/hooks/useLeaveGuard";
 import {
   createForm,
@@ -264,9 +264,9 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const missingSteps = ["01 - Dados do Formulário (nome)", "02 - Perguntas (texto, alternativas e pontuações)", "03 - Faixas de Resultados (de 0 a 100%, sem lacunas nem sobreposição)"]
     .filter((_, index) => !stepsComplete[index]);
   const canPublish = missingSteps.length === 0;
-  if (loading) return <Box sx={{ alignItems: "center", display: "flex", justifyContent: "center", minHeight: "60vh" }}><CircularProgress sx={{ color: GREEN }} /></Box>;
+  if (loading) return <Box sx={{ alignItems: "center", display: "flex", flex: 1, justifyContent: "center" }}><CircularProgress sx={{ color: GREEN }} /></Box>;
 
-  return <Box sx={{ bgcolor: BACKGROUND, display: "flex", flexDirection: "column", minHeight: "100vh" }}>
+  return <Box sx={{ bgcolor: BACKGROUND, display: "flex", flex: 1, flexDirection: "column" }}>
     <AdminHeader loggingOut={false} onLogout={() => leaveGuard.guard(signOut)} />
     <Box component="main" data-testid="editor" sx={{ flex: 1, maxWidth: 1315, mx: "auto", px: { xs: 2, md: 3 }, py: { xs: 4, sm: 6 }, width: "100%" }}>
       <Box sx={{ mb: { xs: 3, sm: 5 }, textAlign: "center" }}><Typography component="h1" sx={{ color: GREEN, fontSize: { xs: 28, sm: 40 }, fontWeight: 700, letterSpacing: "-0.03em" }}>{currentId ? (definition.title || "Editar formulário") : "Novo Formulário"}</Typography><Typography sx={{ color: TEXT, fontSize: 13, mt: 1 }}>Crie novas ferramentas de avaliação.</Typography><Box data-testid="stepper" sx={{ alignItems: "center", display: "flex", justifyContent: "center", mx: "auto", mt: 3, maxWidth: { xs: "100%", sm: 447 }, width: "100%" }}>{stepsComplete.map((complete, index) => <Box key={index} sx={{ alignItems: "center", display: "flex", flex: { xs: 1, sm: "0 0 auto" }, minWidth: 0 }}><Box sx={{ alignItems: "center", bgcolor: complete ? GREEN : BACKGROUND, border: `1px solid #47878E`, borderRadius: "50%", color: complete ? "#fff" : "#242E39", display: "flex", flexShrink: 0, fontSize: { xs: 16, sm: 22.69 }, fontWeight: 600, height: { xs: 36, sm: 55.85 }, justifyContent: "center", width: { xs: 36, sm: 55.85 } }}>{complete ? <CheckRoundedIcon sx={{ fontSize: { xs: 21, sm: 30 } }} /> : `0${index + 1}`}</Box>{index < 2 && <Box sx={{ bgcolor: "#47878E", flex: { xs: 1, sm: "0 0 139.63px" }, height: { xs: 2, sm: 3.491 }, minWidth: 0 }} />}</Box>)}</Box></Box>
@@ -295,7 +295,7 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
 
       </Box>
       <Box sx={{ alignItems: { xs: "stretch", sm: "center" }, display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "flex-end", pb: 3, pt: 1 }}><Button data-testid="back-form" onClick={() => leaveGuard.guard(() => router.push("/admin/formularios"))} sx={{ border: `1px solid ${GREEN}`, color: GREEN, minWidth: 112, textTransform: "none" }}>Voltar</Button><Button data-testid="save-form" disabled={busy || readOnly || !definition.title.trim()} onClick={() => void persist()} sx={{ bgcolor: GREEN, color: "#fff", minWidth: 160, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}>{busy ? "Salvando..." : "Salvar alterações"}</Button><Tooltip title={readOnly || canPublish ? "" : `Para publicar, complete: ${missingSteps.join("; ")}.`}><span><Button data-testid="publish-form" disabled={busy || readOnly || !canPublish} onClick={() => void persist("published")} sx={{ bgcolor: GREEN, color: "#fff", minWidth: 170, textTransform: "none", "&:hover": { bgcolor: "#014b53" }, "&.Mui-disabled": { bgcolor: "#B9C9CA", color: "#fff" } }}>{busy ? "Publicando..." : "Publicar Formulário"}</Button></span></Tooltip></Box>
-    </Box><AdminFooter />
+    </Box>
     <Dialog data-testid="question-type-dialog" onClose={() => setTypeDialog(false)} open={typeDialog} slotProps={{ paper: { sx: { borderRadius: "9px", maxWidth: 440, p: { xs: 3, sm: 4 }, position: "relative", width: "100%" } } }}>
       <IconButton aria-label="Fechar" onClick={() => setTypeDialog(false)} sx={{ position: "absolute", right: 16, top: 16 }}>
         <Box alt="" component="img" src="/fechar.svg" sx={{ height: 20, width: 20 }} />

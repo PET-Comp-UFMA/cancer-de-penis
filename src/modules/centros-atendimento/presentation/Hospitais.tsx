@@ -11,7 +11,6 @@ import {
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import Header from "@/shared/components/Header";
-import Footer from "@/shared/components/Footer";
 
 export default function Hospitais() {
   const hospitais = [
@@ -173,7 +172,6 @@ export default function Hospitais() {
         </Container>
       </Box>
 
-      <Footer />
     </>
   );
 }
