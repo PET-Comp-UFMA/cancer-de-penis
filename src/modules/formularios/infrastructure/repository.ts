@@ -11,6 +11,7 @@ import type {
   PublicFormDetail,
 } from '../domain/types';
 import { AUTO_CATALOG_KEY, slugCandidates } from '../domain/slug';
+import { canEditForm } from '../domain/form-lifecycle';
 import type { FormRepository } from '../application/ports/form-repository';
 import type { PublishedFormReader } from '../application/ports/published-form-reader';
 
@@ -338,12 +339,11 @@ export async function updateOwnedDefinition(ownerId: string, formId: string, def
   try {
     await client.query('begin');
     await client.query('select set_config($1, $2, true)', ['app.current_user_id', ownerId]);
-    const current = await client.query<{ status: FormStatus; revision: string; published_at: Date | null }>(
-      `select status, revision, published_at from app_private.admin_forms where id = $1 and owner_id = $2 for update`, [formId, ownerId]);
+    const current = await client.query<{ status: FormStatus; revision: string }>(
+      `select status, revision from app_private.admin_forms where id = $1 and owner_id = $2 for update`, [formId, ownerId]);
     const existing = current.rows[0];
     if (!existing) throw new Error('FORM_NOT_FOUND');
-    // Once published, a form's definition is frozen for good (even after unpublishing).
-    if (existing.status === 'published' || existing.published_at) throw new Error('FORM_PUBLISHED_CANNOT_EDIT');
+    if (!canEditForm(existing.status)) throw new Error('FORM_PUBLISHED_CANNOT_EDIT');
     if (Number(existing.revision) !== expectedRevision) throw new Error('FORM_REVISION_CONFLICT');
     const result = await client.query<FormRow>(
       `update app_private.admin_forms

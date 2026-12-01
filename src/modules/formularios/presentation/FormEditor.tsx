@@ -41,6 +41,7 @@ import type { FormDefinition, FormQuestionType } from "../domain/types";
 import { questionsComplete, resultBandsComplete } from "../domain/completeness";
 import { cleanAuthorName } from "../domain/author-name";
 import { TEXT_LIMITS } from "../domain/limits";
+import { canEditForm } from "../domain/form-lifecycle";
 
 const GREEN = "#015D67";
 const BACKGROUND = "#FAFCFC";
@@ -130,7 +131,6 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const [currentId, setCurrentId] = useState(formId ?? initialForm?.id ?? "");
   const [revision, setRevision] = useState(initialForm?.revision ?? 0);
   const [status, setStatus] = useState(initialForm?.status ?? "unpublished");
-  const [everPublished, setEverPublished] = useState(initialForm?.everPublished ?? false);
   const [csrfToken, setCsrfToken] = useState("");
   const [loading, setLoading] = useState(Boolean(formId && !initialForm));
   const [busy, setBusy] = useState(false);
@@ -138,8 +138,7 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const [success, setSuccess] = useState("");
   const [typeDialog, setTypeDialog] = useState(false);
   const [draggedQuestion, setDraggedQuestion] = useState<string | null>(null);
-  // Once published, a form is frozen for good; the server enforces it too (FORM_PUBLISHED_CANNOT_EDIT).
-  const readOnly = everPublished || status === "published";
+  const readOnly = !canEditForm(status);
   const hasUnsavedChanges = useMemo(() => !readOnly && JSON.stringify(definition) !== savedSnapshot, [definition, readOnly, savedSnapshot]);
   const leaveGuard = useLeaveGuard(hasUnsavedChanges, "Sair sem salvar? As alterações que você fez neste formulário serão perdidas.");
 
@@ -155,7 +154,7 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
     const controller = new AbortController();
     getForm(formId, controller.signal).then((form) => {
       if (!active) return;
-      setDefinition(form.definition); setSavedSnapshot(JSON.stringify(form.definition)); setRevision(form.revision); setStatus(form.status); setEverPublished(form.everPublished); setCurrentId(form.id);
+      setDefinition(form.definition); setSavedSnapshot(JSON.stringify(form.definition)); setRevision(form.revision); setStatus(form.status); setCurrentId(form.id);
     }).catch((caught: unknown) => {
       if (!active || (caught instanceof DOMException && caught.name === "AbortError")) return;
       if (caught instanceof FormsApiError && caught.status === 401) {
@@ -203,7 +202,7 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
       }
       if (nextStatus) {
         const published = await withCsrf((token) => updateFormStatus(formIdToSave, "published", token, nextRevision));
-        setStatus(published.status); setEverPublished(true);
+        setStatus(published.status);
         await router.push("/admin/formularios");
         return formIdToSave;
       }
@@ -271,7 +270,7 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
     <AdminHeader loggingOut={false} onLogout={() => leaveGuard.guard(signOut)} />
     <Box component="main" data-testid="editor" sx={{ flex: 1, maxWidth: 1315, mx: "auto", px: { xs: 2, md: 3 }, py: { xs: 4, sm: 6 }, width: "100%" }}>
       <Box sx={{ mb: { xs: 3, sm: 5 }, textAlign: "center" }}><Typography component="h1" sx={{ color: GREEN, fontSize: { xs: 28, sm: 40 }, fontWeight: 700, letterSpacing: "-0.03em" }}>{currentId ? (definition.title || "Editar formulário") : "Novo Formulário"}</Typography><Typography sx={{ color: TEXT, fontSize: 13, mt: 1 }}>Crie novas ferramentas de avaliação.</Typography><Box data-testid="stepper" sx={{ alignItems: "center", display: "flex", justifyContent: "center", mx: "auto", mt: 3, maxWidth: { xs: "100%", sm: 447 }, width: "100%" }}>{stepsComplete.map((complete, index) => <Box key={index} sx={{ alignItems: "center", display: "flex", flex: { xs: 1, sm: "0 0 auto" }, minWidth: 0 }}><Box sx={{ alignItems: "center", bgcolor: complete ? GREEN : BACKGROUND, border: `1px solid #47878E`, borderRadius: "50%", color: complete ? "#fff" : "#242E39", display: "flex", flexShrink: 0, fontSize: { xs: 16, sm: 22.69 }, fontWeight: 600, height: { xs: 36, sm: 55.85 }, justifyContent: "center", width: { xs: 36, sm: 55.85 } }}>{complete ? <CheckRoundedIcon sx={{ fontSize: { xs: 21, sm: 30 } }} /> : `0${index + 1}`}</Box>{index < 2 && <Box sx={{ bgcolor: "#47878E", flex: { xs: 1, sm: "0 0 139.63px" }, height: { xs: 2, sm: 3.491 }, minWidth: 0 }} />}</Box>)}</Box></Box>
-      {error && <Alert onClose={() => setError("")} severity="error" sx={{ mb: 2 }}>{error}</Alert>}{success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}{readOnly && <Alert action={<Button color="inherit" disabled={busy} onClick={() => void duplicate()} size="small" startIcon={<ContentCopyRoundedIcon />} sx={{ textTransform: "none", whiteSpace: "nowrap" }}>Duplicar formulário</Button>} severity="info" sx={{ mb: 3 }}>Este formulário já foi publicado e não pode mais ser editado. Para fazer mudanças, duplique-o: a cópia pode ser editada e publicada.</Alert>}
+      {error && <Alert onClose={() => setError("")} severity="error" sx={{ mb: 2 }}>{error}</Alert>}{success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}{readOnly && <Alert action={<Button color="inherit" disabled={busy} onClick={() => void duplicate()} size="small" startIcon={<ContentCopyRoundedIcon />} sx={{ textTransform: "none", whiteSpace: "nowrap" }}>Duplicar formulário</Button>} severity="info" sx={{ mb: 3 }}>Este formulário está publicado e somente leitura. Para editar, despublique-o na lista de formulários. Se preferir, duplique-o: a cópia poderá ser editada e publicada.</Alert>}
       <Box component="fieldset" disabled={busy} onDragStart={(event) => { if (busy) event.preventDefault(); }} sx={{ border: 0, m: 0, minWidth: 0, p: 0 }}>
       <Card sx={{ border: 0, borderRadius: "8px", boxShadow: "0 2px 14px rgba(1, 93, 103, 0.05)", mb: 3 }}>
         <Box sx={{ px: { xs: 2, sm: 3.5 }, pt: { xs: 2.5, sm: 3.5 } }}><Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 19, sm: 22 }, fontWeight: 700 }}>01 - Dados do Formulário</Typography></Box>
