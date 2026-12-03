@@ -559,17 +559,20 @@ export default function FormsHome({ user }: { user: AuthUser }) {
   return (
     <Box sx={{ bgcolor: PAGE_BACKGROUND, display: "flex", flex: 1, flexDirection: "column" }}>
       <AdminHeader loggingOut={loggingOut} onLogout={signOut} />
-      <Box component="main" sx={{ flex: 1, pb: { xs: 4, sm: 7 }, pt: { xs: 4, sm: 5 } }}>
-        <Box sx={{ px: { xs: 2, sm: 3 }, textAlign: "center" }}>
-          <Typography component="h1" sx={{ color: FOREST_GREEN, fontSize: { xs: 32, sm: 46 }, fontWeight: 700 }}>
+      <Box component="main" sx={{ flex: 1, pb: { xs: 4, sm: 7 }, pt: { xs: 4, md: 7 } }}>
+        <Box sx={{ mx: "auto", maxWidth: 1371, width: { xs: "calc(100% - 32px)", sm: "calc(100% - 44px)" } }}>
+          <Typography
+            component="h1"
+            sx={{ color: FOREST_GREEN, fontSize: { xs: 32, sm: 46 }, fontWeight: 700, letterSpacing: "-0.04em", lineHeight: 1.1, overflowWrap: "anywhere" }}
+          >
+            Bem-vindo, {user.username}
+          </Typography>
+          <Typography component="h2" sx={{ color: FOREST_GREEN, fontSize: { xs: 22, sm: 26 }, fontWeight: 700, mt: { xs: 3, sm: 4 } }}>
             Meus Formulários
           </Typography>
-          <Typography sx={{ color: BODY_TEXT, fontSize: { xs: 12, sm: 14 }, fontWeight: 700, mt: 1 }}>
+          <Typography sx={{ color: BODY_TEXT, fontSize: { xs: 12, sm: 14 }, fontWeight: 700, mt: 1, mb: 2.5 }}>
             Crie novas ferramentas de avaliação.
           </Typography>
-        </Box>
-
-        <Box sx={{ margin: "40px auto 0", maxWidth: 1371, width: { xs: "calc(100% - 32px)", sm: "calc(100% - 44px)" } }}>
           {error && (
             <Alert
               action={<Button color="inherit" onClick={() => setReloadToken((current) => current + 1)}>Tentar novamente</Button>}

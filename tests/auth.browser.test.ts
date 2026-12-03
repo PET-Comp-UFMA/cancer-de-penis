@@ -19,7 +19,7 @@ test('browser: admin entry, help navigation, required password change and mobile
     const newPassword = 'My-new-browser-password-1234';
     const user = await db.pool.query<{ id: string }>(`INSERT INTO app_private.admin_users
       (username_display,username_normalized,password_hash,roles,temporary_credential_expires_at)
-      VALUES ('browser.admin','browser.admin',$1,ARRAY['admin'],now()+interval '24 hours')
+      VALUES ('Browser.Admin','browser.admin',$1,ARRAY['admin'],now()+interval '24 hours')
       RETURNING id`,
     [await hash(password, { algorithm: 2, memoryCost: 19456, timeCost: 2, parallelism: 1 })]);
     await db.pool.query(`INSERT INTO app_private.admin_forms
@@ -50,7 +50,9 @@ test('browser: admin entry, help navigation, required password change and mobile
     await page.getByLabel('Confirme a nova senha', { exact: true }).fill(newPassword);
     await page.getByRole('button', { name: 'Alterar senha', exact: true }).click();
     await expect(page).toHaveURL(`${base}/admin/formularios`, { timeout: 30_000 });
-    await expect(page.getByRole('heading', { name: 'Meus Formulários', exact: true })).toBeVisible();
+    const greeting = page.getByRole('heading', { name: 'Bem-vindo, Browser.Admin', level: 1 });
+    await expect(greeting).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Meus Formulários', level: 2 })).toBeVisible();
     const adminNav = page.getByRole('navigation', { name: 'Navegação administrativa' });
     const formsLink = adminNav.getByRole('link', { name: /^meus formulários$/i });
     const helpLink = adminNav.getByRole('link', { name: 'Ajuda', exact: true });
@@ -61,6 +63,10 @@ test('browser: admin entry, help navigation, required password change and mobile
     await expect(page).toHaveURL(`${base}/admin/ajuda`);
     await expect(page.getByRole('heading', { name: 'Ajuda', level: 1 })).toBeVisible();
     await expect(helpLink).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByText('Crie um novo formulário para começar.', { exact: false })).toBeVisible();
+    const helpContent = page.getByRole('main');
+    await expect(helpContent.getByRole('link', { name: 'Novo Formulário', exact: true })).toHaveCount(0);
+    await expect(helpContent.getByRole('link', { name: 'Ir para Meus Formulários', exact: true })).toHaveCount(0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
     await page.screenshot({ path: path.join('.auth-test', 'ajuda-mobile.png') });
     const helpIndex = page.getByRole('navigation', { name: 'Seções da ajuda' });
@@ -132,6 +138,7 @@ test('browser: admin entry, help navigation, required password change and mobile
     await page.getByLabel('Senha', { exact: true }).fill(newPassword);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await expect(page).toHaveURL(`${base}/admin/formularios`, { timeout: 30_000 });
+    await expect(greeting).toBeVisible();
     await page.goto(`${base}/admin/login`);
     await expect(page).toHaveURL(`${base}/admin/formularios`);
     await helpLink.click();
