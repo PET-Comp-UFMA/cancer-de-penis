@@ -3,10 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Link, Typography } from "@mui/material";
 import type { FormDefinition, FormResultBand } from "../domain/form-definitions";
-import {
-  getFormBasePath,
-  getFormQuestionnairePath,
-} from "../domain/form-definitions";
+import { getFormBasePath } from "../domain/form-definitions";
 import { isScorable } from "../domain/scoring";
 import { useScoringSession } from "./ScoringSessionContext";
 import FormInstanceLayout from "./FormInstanceLayout";
@@ -75,7 +72,7 @@ export default function FormResult({ form }: FormResultProps) {
           }}
         >
           <Link href={getFormBasePath(form)} underline="none" sx={{ color: "inherit" }}>
-            Página Inicial
+            Avaliação
           </Link>
           <Typography component="span">→</Typography>
           <Typography component="span" sx={{ textDecoration: "underline" }}>
@@ -148,11 +145,11 @@ export default function FormResult({ form }: FormResultProps) {
             </Box>
           )}
           <Button
-            href={getFormQuestionnairePath(form)}
+            href={getFormBasePath(form)}
             variant="contained"
             sx={{ mt: 3, bgcolor: "#015D67", textTransform: "none", borderRadius: 2 }}
           >
-            Voltar ao formulário
+            Voltar à avaliação
           </Button>
         </Box>
       </Box>

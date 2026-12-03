@@ -97,7 +97,7 @@ export default function FormQuestionnaire({ form, publishedRevision }: FormQuest
   if (form.questionnaireStatus !== "ready" || form.questions.length === 0) {
     return <Box sx={{ width: "100%", maxWidth: 640, mx: "auto", py: 4 }}>
       <Alert severity="info">Este formulário ainda não possui um questionário publicado.</Alert>
-      <Button href={getFormBasePath(form)} variant="outlined" sx={{ mt: 3, borderColor: "#015D67", color: "#015D67", textTransform: "none" }}>Voltar para o início</Button>
+      <Button href={getFormBasePath(form)} variant="outlined" sx={{ mt: 3, borderColor: "#015D67", color: "#015D67", textTransform: "none" }}>Voltar à avaliação</Button>
     </Box>;
   }
 
