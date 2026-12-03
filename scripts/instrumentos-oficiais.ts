@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { PoolClient } from 'pg';
 import { definitionState, validateFormDefinition } from '../src/modules/formularios/application/service';
 import type { FormDefinition } from '../src/modules/formularios/domain/types';
+import { workAuthors } from '../src/modules/autores/domain/authors';
 
 // Conteúdo oficial dos instrumentos PENRISK e QUALIPEN (enunciados, alternativas,
 // pontuações e faixas fornecidos pelos responsáveis). Usado apenas para
@@ -10,14 +11,11 @@ import type { FormDefinition } from '../src/modules/formularios/domain/types';
 // pelo painel administrativo como qualquer outro formulário.
 
 function authors() {
-  return [
-    'Chriss Taylor', 'Jonshon Aliven', 'Trikien Munaska', 'Khabian Jerry',
-    'Chriss Taylor', 'Jonshon Aliven', 'Trikien Munaska', 'Trikien Munaska',
-  ].map((name, index) => ({
+  return workAuthors.map(({ name, image }, index) => ({
     id: `autor-${index + 1}`,
     name,
-    institution: 'Internal Medicine',
-    imageDataUrl: imageDataUrl(`autor${index + 1}.jpg`),
+    institution: '',
+    imageDataUrl: imageDataUrl(image.slice(1), 'public'),
   }));
 }
 
@@ -27,8 +25,8 @@ const standardResultBands = [
   { id: 'alto', minScore: 67, maxScore: 100, risk: 'Risco Alto', description: '' },
 ];
 
-function imageDataUrl(file: string) {
-  return `data:image/jpeg;base64,${readFileSync(path.join(process.cwd(), 'scripts/assets', file)).toString('base64')}`;
+function imageDataUrl(file: string, directory = 'scripts/assets') {
+  return `data:image/jpeg;base64,${readFileSync(path.join(process.cwd(), directory, file)).toString('base64')}`;
 }
 
 const penriskPrompts: Array<[string, string]> = [

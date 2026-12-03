@@ -5,6 +5,7 @@ import { computeScore } from '../src/modules/instrumentos/domain/scoring';
 import { definitionState } from '../src/modules/formularios/application/service';
 import type { FormDefinition as EditableFormDefinition } from '../src/modules/formularios/domain/types';
 import { officialInstruments } from '../scripts/instrumentos-oficiais';
+import { workAuthors } from '../src/modules/autores/domain/authors';
 
 function instrument(catalogKey: string) {
   const found = officialInstruments().find((item) => item.catalogKey === catalogKey)!;
@@ -15,8 +16,25 @@ test('instrumentos oficiais são formulários comuns completos e publicáveis', 
   for (const { definition } of officialInstruments()) {
     assert.equal(definitionState(definition), 'complete');
     assert.match(definition.imageDataUrl ?? '', /^data:image\/jpeg;base64,/);
-    assert.ok(definition.authors.length > 0 && definition.authors.every((author) => author.imageDataUrl?.startsWith('data:image/jpeg;base64,')));
+    assert.equal(definition.authors.length, 6);
+    assert.deepEqual(definition.authors.map((author) => author.name), workAuthors.map((author) => author.name));
+    assert.ok(definition.authors.every((author) => author.institution === '' && author.imageDataUrl?.startsWith('data:image/jpeg;base64,')));
   }
+});
+
+test('atualiza os autores de demonstração dos instrumentos publicados e preserva cadastros manuais', () => {
+  const { editable } = instrument('PENRISK');
+  const project = (catalogKey: string, authors: EditableFormDefinition['authors']) => toPublicDefinition({
+    catalogKey, title: editable.title, description: editable.description, definition: { ...editable, authors },
+  }).authors;
+  const demo = [{ id: 'autor-1', name: 'Chriss Taylor', institution: 'Internal Medicine', imageDataUrl: null }];
+  const custom = [{ id: 'autor-1', name: 'Pessoa de Teste', institution: 'Instituição', imageDataUrl: null }];
+  assert.deepEqual(project('PENRISK', demo), workAuthors);
+  assert.deepEqual(project('qualipen', demo), workAuthors);
+  assert.deepEqual(project('qualipen', []), workAuthors);
+  assert.deepEqual(project('outro-formulario', []), []);
+  assert.deepEqual(project('PENRISK', custom), [{ name: 'Pessoa de Teste', specialty: 'Instituição', image: '' }]);
+  assert.equal(project('outro-formulario', demo)[0].name, demo[0].name);
 });
 
 test('PENRISK is a 13-question Sim/Não instrument with standard bands', () => {

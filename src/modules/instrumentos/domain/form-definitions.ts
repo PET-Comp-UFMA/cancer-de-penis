@@ -1,4 +1,4 @@
-import type { Author } from "@/modules/autores/domain/authors";
+import { workAuthors, type Author } from "@/modules/autores/domain/authors";
 import type { FormDefinition as EditableFormDefinition } from "@/modules/formularios/domain/types";
 
 export type FormQuestion = {
@@ -48,6 +48,27 @@ export function getFormResultPath(form: Pick<FormDefinition, "slug">) {
   return `${getFormBasePath(form)}/resultado`;
 }
 
+const demoAuthorNames = new Set(["Chriss Taylor", "Jonshon Aliven", "Trikien Munaska", "Khabian Jerry"]);
+
+function getPublicAuthors(catalogKey: string, authors: EditableFormDefinition["authors"]): readonly Author[] {
+  const slug = normalizeFormSlug(catalogKey);
+  const isOfficial = slug === "penrisk" || slug === "qualipen";
+  if (isOfficial) {
+    // Old published snapshots may have an empty or demonstration roster.
+    const hasDemoAuthors = authors.every((author) => demoAuthorNames.has(author.name) && author.institution === "Internal Medicine");
+    if (hasDemoAuthors) return workAuthors;
+  }
+  return authors.map((author) => {
+    const position = isOfficial ? workAuthors.find((profile) => profile.name === author.name)?.imagePosition : undefined;
+    return {
+      name: author.name,
+      ...(author.institution ? { specialty: author.institution } : {}),
+      ...(position ? { imagePosition: position } : {}),
+      image: author.imageDataUrl ?? "",
+    };
+  });
+}
+
 export function toPublicDefinition(value: {
   catalogKey: string;
   title: string;
@@ -61,11 +82,7 @@ export function toPublicDefinition(value: {
     title: value.title,
     description: value.description,
     heroImage: definition.imageDataUrl || "/rounded.svg",
-    authors: definition.authors.map((author) => ({
-      name: author.name,
-      specialty: author.institution || "Autor do formulário",
-      image: author.imageDataUrl ?? "",
-    })),
+    authors: getPublicAuthors(value.catalogKey, definition.authors),
     questions: definition.questions.map((question) => ({
       id: question.id,
       prompt: question.prompt,
