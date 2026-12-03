@@ -561,16 +561,7 @@ export default function FormsHome({ user }: { user: AuthUser }) {
       <AdminHeader loggingOut={loggingOut} onLogout={signOut} />
       <Box component="main" sx={{ flex: 1, pb: { xs: 4, sm: 7 }, pt: { xs: 4, sm: 5 } }}>
         <Box sx={{ px: { xs: 2, sm: 3 }, textAlign: "center" }}>
-          <Typography sx={{ color: FOREST_GREEN, fontSize: { xs: 14, sm: 20 }, fontWeight: 700 }}>
-            <Link component={NextLink} href="/admin" underline="none" sx={{ color: "inherit" }}>
-              Página Inicial
-            </Link>{" "}
-            → {" "}
-            <Link component={NextLink} href="/admin/formularios" underline="always" sx={{ color: "inherit", textUnderlineOffset: "3px" }}>
-              Meus Formulários
-            </Link>
-          </Typography>
-          <Typography component="h1" sx={{ color: FOREST_GREEN, fontSize: { xs: 32, sm: 46 }, fontWeight: 700, mt: 2 }}>
+          <Typography component="h1" sx={{ color: FOREST_GREEN, fontSize: { xs: 32, sm: 46 }, fontWeight: 700 }}>
             Meus Formulários
           </Typography>
           <Typography sx={{ color: BODY_TEXT, fontSize: { xs: 12, sm: 14 }, fontWeight: 700, mt: 1 }}>
