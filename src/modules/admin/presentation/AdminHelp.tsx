@@ -5,7 +5,6 @@ import {
   AccordionSummary,
   Alert,
   Box,
-  Button,
   Card,
   CardContent,
   Link,
@@ -13,7 +12,6 @@ import {
   Typography,
 } from "@mui/material";
 import Head from "next/head";
-import NextLink from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/router";
 import { AdminHeader } from "./AdminChrome";
@@ -100,7 +98,7 @@ export default function AdminHelp() {
 
             <Box component="section" id="criar-editar" sx={{ scrollMarginTop: 92 }}>
               <Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 23, sm: 28 }, fontWeight: 700, mb: 1.5 }}>Criar e editar formulários</Typography>
-              <Typography sx={{ color: TEXT, lineHeight: 1.75, mb: 2 }}>Abra <Link component={NextLink} href="/admin/formularios/novo" sx={{ color: GREEN, fontWeight: 700 }}>Novo Formulário</Link> para começar. O editor tem três blocos.</Typography>
+              <Typography sx={{ color: TEXT, lineHeight: 1.75, mb: 2 }}>Crie um novo formulário para começar. O editor tem três blocos.</Typography>
               <Stack component="ol" spacing={1.25} sx={{ color: TEXT, lineHeight: 1.7, pl: 3 }}>
                 <li>Em <strong>Dados do Formulário</strong>, informe o nome e acrescente a descrição, os autores e a imagem quando necessário.</li>
                 <li>Em <strong>Perguntas do Questionário</strong>, cadastre as perguntas, defina os tipos, as alternativas e os pesos e organize a ordem de apresentação.</li>
@@ -123,7 +121,6 @@ export default function AdminHelp() {
                 <li>Use <strong>Visualizar</strong> para abrir a página pública de um formulário publicado.</li>
                 <li>Use <strong>Excluir</strong> para remover um formulário que está como “Não publicado”.</li>
               </Stack>
-              <Button component={NextLink} href="/admin/formularios" sx={{ color: GREEN, fontWeight: 700, mt: 2, px: 0, textTransform: "none" }}>Ir para Meus Formulários</Button>
             </Box>
 
             <Box component="section" id="faq" sx={{ scrollMarginTop: 92 }}>
