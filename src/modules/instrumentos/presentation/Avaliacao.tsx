@@ -17,7 +17,6 @@ import {
 } from "@mui/material";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import Header from "@/shared/components/Header";
-import Footer from "@/shared/components/Footer";
 import { getPublishedForm, getPublishedForms, type PublicForm } from "./public-forms";
 
 const PAGE_SIZE = 6;
@@ -165,7 +164,6 @@ export default function Avaliacao() {
         </Container>
       </Box>
 
-      <Footer />
     </>
   );
 }

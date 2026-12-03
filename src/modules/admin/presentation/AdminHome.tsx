@@ -4,7 +4,7 @@ import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import { getSession, logout } from "@/modules/auth/presentation/api";
 import { HomeContent } from "@/modules/inicio/presentation/Home";
-import { AdminFooter, AdminHeader } from "./AdminChrome";
+import { AdminHeader } from "./AdminChrome";
 
 const PAGE_BACKGROUND = "#FAFCFC";
 
@@ -47,7 +47,7 @@ export default function AdminHome() {
   }
 
   return (
-    <Box sx={{ bgcolor: PAGE_BACKGROUND, display: "flex", flexDirection: "column", minHeight: "100vh" }}>
+    <Box sx={{ bgcolor: PAGE_BACKGROUND, display: "flex", flex: 1, flexDirection: "column" }}>
       <Head>
         <title>Início | Administração</title>
         <meta name="description" content="Página inicial da área administrativa." />
@@ -57,7 +57,6 @@ export default function AdminHome() {
         {error && <Alert severity="error" sx={{ m: { xs: 2, sm: 3 } }}>{error}</Alert>}
         <HomeContent />
       </Box>
-      <AdminFooter />
     </Box>
   );
 }

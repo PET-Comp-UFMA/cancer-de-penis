@@ -26,7 +26,7 @@ export default function FormAuthors({ form }: FormAuthorsProps) {
             }}
           >
             <Link href={getFormBasePath(form)} underline="none" sx={{ color: "inherit" }}>
-              Página Inicial
+              Avaliação
             </Link>
             <Typography component="span" sx={{ fontWeight: "inherit" }}>→</Typography>
             <Typography component="span" sx={{ textDecoration: "underline" }}>

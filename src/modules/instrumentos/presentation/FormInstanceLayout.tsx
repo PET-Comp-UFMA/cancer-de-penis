@@ -1,7 +1,6 @@
 import Head from "next/head";
 import { Box } from "@mui/material";
 import type { ReactNode } from "react";
-import Footer from "@/shared/components/Footer";
 import type { FormDefinition } from "../domain/form-definitions";
 import FormHeader from "./FormHeader";
 
@@ -27,7 +26,6 @@ export default function FormInstanceLayout({
       <Box component="main" sx={{ bgcolor: "#FAFCFC" }}>
         {children}
       </Box>
-      <Footer />
     </>
   );
 }

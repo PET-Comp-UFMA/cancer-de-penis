@@ -1,16 +1,15 @@
 export type Author = {
   name: string;
-  specialty: string;
+  specialty?: string;
   image?: string;
+  imagePosition?: string;
 };
 
-export const workAuthors: Author[] = [
-  { name: "Chriss Taylor", specialty: "Internal Medicine", image: "/autor1.png" },
-  { name: "Jonshon Aliven", specialty: "Internal Medicine", image: "/autor2.png" },
-  { name: "Trikien Munaska", specialty: "Internal Medicine", image: "/autor3.png" },
-  { name: "Khabian Jerry", specialty: "Internal Medicine", image: "/autor4.png" },
-  { name: "Chriss Taylor", specialty: "Internal Medicine", image: "/autor5.png" },
-  { name: "Jonshon Aliven", specialty: "Internal Medicine", image: "/autor6.png" },
-  { name: "Trikien Munaska", specialty: "Internal Medicine", image: "/autor7.png" },
-  { name: "Trikien Munaska", specialty: "Internal Medicine", image: "/autor8.png" },
-];
+export const workAuthors = [
+  { name: "Francisco Alípio de Oliveira Santiago", image: "/autores/francisco-alipio.jpg" },
+  { name: "Lucivalda Viegas de Almeida", image: "/autores/lucivalda-almeida.jpg" },
+  { name: "Leticia Padilha Mendes", image: "/autores/leticia-mendes.jpg" },
+  { name: "Mariana Campos de Castro Ferreira", image: "/autores/mariana-ferreira.jpg" },
+  { name: "Vinicio dos Santos Barros", image: "/autores/vinicio-barros.jpg", imagePosition: "center 40%" },
+  { name: "Plinio da Cunha Leal", image: "/autores/plinio-leal.jpg", imagePosition: "center top" },
+] satisfies readonly (Author & { image: string })[];

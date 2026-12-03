@@ -27,7 +27,7 @@ import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import type { AuthUser } from "@/modules/auth/presentation/api";
 import { getSession, logout } from "@/modules/auth/presentation/api";
-import { AdminFooter, AdminHeader } from "@/modules/admin/presentation/AdminChrome";
+import { AdminHeader } from "@/modules/admin/presentation/AdminChrome";
 import {
   deleteForm,
   duplicateForm,
@@ -557,7 +557,7 @@ export default function FormsHome({ user }: { user: AuthUser }) {
   }
 
   return (
-    <Box sx={{ bgcolor: PAGE_BACKGROUND, display: "flex", flexDirection: "column", minHeight: "100vh" }}>
+    <Box sx={{ bgcolor: PAGE_BACKGROUND, display: "flex", flex: 1, flexDirection: "column" }}>
       <AdminHeader loggingOut={loggingOut} onLogout={signOut} />
       <Box component="main" sx={{ flex: 1, pb: { xs: 4, sm: 7 }, pt: { xs: 4, sm: 5 } }}>
         <Box sx={{ px: { xs: 2, sm: 3 }, textAlign: "center" }}>
@@ -684,7 +684,6 @@ export default function FormsHome({ user }: { user: AuthUser }) {
           )}
         </Box>
       </Box>
-      <AdminFooter />
       <DeleteFormDialog
         busy={Boolean(deleteTarget) && action === `delete:${deleteTarget?.id}`}
         form={deleteTarget}

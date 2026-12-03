@@ -15,6 +15,7 @@ export default function AuthorsGrid({ authors }: AuthorsGridProps) {
             sx={{
               boxShadow: "0 2px 8px rgba(0,0,0,0.1)",
               borderRadius: 2,
+              height: "100%",
               transition: "transform 0.3s ease, box-shadow 0.3s ease",
               "&:hover": {
                 transform: "translateY(-8px)",
@@ -22,21 +23,17 @@ export default function AuthorsGrid({ authors }: AuthorsGridProps) {
               },
             }}
           >
-            {author.image ? <CardMedia component="img" height="240" image={author.image} alt={author.name} sx={{ objectFit: "cover" }} /> : <div style={{ height: 240, background: "#E7F3F3" }} aria-hidden="true" />}
+            {author.image ? <CardMedia component="img" height="240" image={author.image} alt="" loading="lazy" sx={{ objectFit: "cover", objectPosition: author.imagePosition ?? "center 10%" }} /> : <div style={{ height: 240, background: "#E7F3F3" }} aria-hidden="true" />}
             <CardContent sx={{ textAlign: "center", py: 3 }}>
               <Typography
                 variant="h6"
                 sx={{
                   fontWeight: 700,
                   color: "#1E6B73",
-                  mb: 0.5,
                   fontSize: "1.1rem",
                 }}
               >
                 {author.name}
-              </Typography>
-              <Typography sx={{ color: "#5FA8B0", fontSize: "0.9rem" }}>
-                {author.specialty}
               </Typography>
             </CardContent>
           </Card>

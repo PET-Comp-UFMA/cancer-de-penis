@@ -13,13 +13,51 @@ import { useScoringSession } from "./ScoringSessionContext";
 type FormQuestionnaireProps = { form: FormDefinition; publishedRevision: number };
 type Answer = string | null;
 
-function QuestionProgress({ currentIndex, total }: { currentIndex: number; total: number }) {
-  return <Box component="ol" aria-label={`Pergunta ${currentIndex + 1} de ${total}`} sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", maxWidth: 213, m: 0, p: 0, listStyle: "none" }}>
+export function QuestionProgress({ currentIndex, total }: { currentIndex: number; total: number }) {
+  const lastIndex = total - 1;
+  const green = "#015D67";
+
+  return <Box
+    role="img"
+    aria-label={`Pergunta ${currentIndex + 1} de ${total}`}
+    sx={{
+      display: "flex",
+      flexWrap: "wrap",
+      alignItems: "center",
+      justifyContent: "space-between",
+      columnGap: total > 16 ? "2px" : "5px",
+      rowGap: 1,
+      width: "100%",
+      maxWidth: Math.min(240, total * 32),
+    }}
+  >
     {Array.from({ length: total }, (_, index) => {
       const isCurrent = index === currentIndex;
-      const isLast = index === total - 1;
-      const large = isCurrent || isLast;
-      return <Box component="li" key={index} aria-current={isCurrent ? "step" : undefined} sx={{ width: large ? 24 : 6, height: large ? 24 : 6, flexShrink: 0, borderRadius: "50%", border: large ? "1px solid #015D67" : "none", bgcolor: isCurrent ? "#015D67" : isLast ? "transparent" : "#015D67", color: isCurrent ? "#fff" : isLast ? "#015D67" : "transparent", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700 }}>{large ? index + 1 : null}</Box>;
+      const isNumbered = isCurrent || index === lastIndex || (index === 0 && currentIndex === lastIndex);
+      const isFilled = isCurrent || (!isNumbered && index < currentIndex);
+      const size = isNumbered ? 26 : 6;
+
+      return <Box
+        component="span"
+        key={index}
+        aria-hidden="true"
+        sx={{
+          boxSizing: "border-box",
+          width: size,
+          height: size,
+          flexShrink: 0,
+          borderRadius: "50%",
+          border: `1px solid ${green}`,
+          bgcolor: isFilled ? green : "transparent",
+          color: isCurrent ? "#fff" : green,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: 11,
+          fontWeight: 700,
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >{isNumbered ? index + 1 : null}</Box>;
     })}
   </Box>;
 }
@@ -59,7 +97,7 @@ export default function FormQuestionnaire({ form, publishedRevision }: FormQuest
   if (form.questionnaireStatus !== "ready" || form.questions.length === 0) {
     return <Box sx={{ width: "100%", maxWidth: 640, mx: "auto", py: 4 }}>
       <Alert severity="info">Este formulário ainda não possui um questionário publicado.</Alert>
-      <Button href={getFormBasePath(form)} variant="outlined" sx={{ mt: 3, borderColor: "#015D67", color: "#015D67", textTransform: "none" }}>Voltar para o início</Button>
+      <Button href={getFormBasePath(form)} variant="outlined" sx={{ mt: 3, borderColor: "#015D67", color: "#015D67", textTransform: "none" }}>Voltar à avaliação</Button>
     </Box>;
   }
 
