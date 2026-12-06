@@ -54,3 +54,34 @@ test('reativa após Strict Mode e navegação cancelada sem aceitar resposta tar
   assert.equal(submission.finish(secondRequest), true);
   assert.equal(submission.isSubmitting(), false);
 });
+
+test('avalia domínios independentemente e preserva o contrato plano', async () => {
+  const scoped: PublishedEvaluationSnapshot = {
+    catalogKey: 'DIM', publishedRevision: 1, questions: [], resultBands: [],
+    dimensions: [
+      { id: 'd1', name: 'A', description: '', questions: [{ id: 'q1', options: [{ id: 'yes', score: 1 }] }], resultBands: [{ id: 'b1', minScore: 0, maxScore: 100, risk: 'A', description: '' }] },
+      { id: 'd2', name: 'B', description: '', questions: [{ id: 'q2', options: [{ id: 'yes', score: 10 }] }], resultBands: [{ id: 'b2', minScore: 0, maxScore: 100, risk: 'B', description: '' }] },
+    ],
+  };
+  const result = await createEvaluatePublishedForm({ read: async () => scoped })({ catalogKey: 'DIM', publishedRevision: 1, answers: [
+    { dimensionId: 'd1', questionId: 'q1', optionId: 'yes', score: 999 } as unknown as { questionId: string; optionId: string; dimensionId: string },
+    { dimensionId: 'd2', questionId: 'q2', optionId: 'yes' },
+  ] });
+  assert.equal('dimensions' in result, true);
+  if ('dimensions' in result) { assert.equal(result.general, null); assert.deepEqual(result.dimensions.map(({ id, score }) => [id, score]), [['d1', 1], ['d2', 10]]); }
+  const flat = await createEvaluatePublishedForm({ read: async () => snapshot })({ catalogKey: 'TESTE', publishedRevision: 3, answers: [{ questionId: 'q1', optionId: 'yes' }] });
+  assert.equal('dimensions' in flat, false);
+  assert.deepEqual(Object.keys(flat).sort(), ['band', 'percentage', 'publishedRevision', 'score']);
+});
+
+test('rejeita dimensão inexistente, duplicata e resposta no escopo errado', async () => {
+  const scoped: PublishedEvaluationSnapshot = {
+    ...snapshot,
+    dimensions: [{ id: 'd1', name: 'A', description: '', questions: [{ id: 'q2', options: [{ id: 'yes', score: 1 }] }, { id: 'q3', options: [{ id: 'yes', score: 1 }] }], resultBands: snapshot.resultBands }],
+  };
+  const evaluate = createEvaluatePublishedForm({ read: async () => scoped });
+  await assert.rejects(() => evaluate({ catalogKey: 'TESTE', publishedRevision: 3, answers: [{ dimensionId: 'unknown', questionId: 'q2', optionId: 'yes' }] }), /SCORE_INVALID_ANSWER/);
+  await assert.rejects(() => evaluate({ catalogKey: 'TESTE', publishedRevision: 3, answers: [{ questionId: 'q1', optionId: 'yes' }] }), /SCORE_INCOMPLETE_ANSWERS/);
+  await assert.rejects(() => evaluate({ catalogKey: 'TESTE', publishedRevision: 3, answers: [{ questionId: 'q1', optionId: 'yes' }, { dimensionId: 'd1', questionId: 'q2', optionId: 'yes' }, { dimensionId: 'd1', questionId: 'q2', optionId: 'yes' }] }), /SCORE_INVALID_ANSWER/);
+  await assert.rejects(() => evaluate({ catalogKey: 'TESTE', publishedRevision: 3, answers: [{ dimensionId: '', questionId: 'q2', optionId: 'yes' }] }), /EVALUATION_INVALID_REQUEST/);
+});

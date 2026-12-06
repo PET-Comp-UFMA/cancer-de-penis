@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Link, Typography } from "@mui/material";
-import type { FormDefinition, FormResultBand } from "../domain/form-definitions";
+import type { EvaluatePublishedFormResult } from "@/modules/avaliacoes/application/dto/evaluate-published-form";
+import type { FormDefinition } from "../domain/form-definitions";
 import { getFormBasePath } from "../domain/form-definitions";
-import { isScorable } from "../domain/scoring";
+import { isScorable, type ScoreResult } from "../domain/scoring";
 import { useScoringSession } from "./ScoringSessionContext";
 import FormInstanceLayout from "./FormInstanceLayout";
 import RiskGauge from "./RiskGauge";
@@ -17,7 +18,24 @@ type ResultView =
   | { kind: "not-scorable" }
   | { kind: "no-session" }
   | { kind: "error" }
-  | { kind: "result"; score: number; band: FormResultBand; percentage: number };
+  | { kind: "result"; result: EvaluatePublishedFormResult };
+
+function ResultPanel({ band, percentage, title, caption }: Pick<ScoreResult, "band" | "percentage"> & { title?: string; caption?: string }) {
+  return (
+    <Box component="section" sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
+      {title && <Typography component="h2" sx={{ color: "#015D67", fontSize: 22, fontWeight: 700 }}>{title}</Typography>}
+      <Box sx={{ bgcolor: "#E1F5E4", border: "1.5px solid #8BC48B", borderRadius: 2, px: 2.5, py: 1.5, width: "100%", textAlign: "center" }}>
+        <Typography component="p" sx={{ color: "#0F3C3E", fontSize: 15 }}>
+          <Box component="span" sx={{ fontWeight: 700 }}>{band.risk}.</Box>{" "}{band.description}
+        </Typography>
+      </Box>
+      <Box sx={{ border: "1.5px solid #015D67", borderRadius: 3, width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, px: 3, py: 4 }}>
+        <Typography component="p" sx={{ color: "#0F3C3E", fontSize: 20, fontWeight: 700 }}>{band.risk}</Typography>
+        <RiskGauge percentage={percentage} caption={caption} />
+      </Box>
+    </Box>
+  );
+}
 
 export default function FormResult({ form }: FormResultProps) {
   const { takeResult } = useScoringSession();
@@ -31,7 +49,7 @@ export default function FormResult({ form }: FormResultProps) {
   const consumedRef = useRef(false);
 
   useEffect(() => {
-    if (!isScorable(form)) {
+    if (!isScorable(form) && !form.dimensions?.some(isScorable)) {
       setView({ kind: "not-scorable" });
       return;
     }
@@ -43,10 +61,14 @@ export default function FormResult({ form }: FormResultProps) {
     } else if (session.status === "error") {
       setView({ kind: "error" });
     } else {
-      setView({ kind: "result", score: session.score, band: session.band, percentage: session.percentage });
+      setView({ kind: "result", result: session.result });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.catalogKey]);
+
+  const result = view?.kind === "result" ? view.result : null;
+  const scopedResult = result && "dimensions" in result ? result : null;
+  const general = result && "dimensions" in result ? result.general : result;
 
   return (
     <FormInstanceLayout form={form} pageTitle={`Resultado - ${form.title}`}>
@@ -103,45 +125,12 @@ export default function FormResult({ form }: FormResultProps) {
               Não foi possível calcular seu resultado. Responda o questionário novamente.
             </Alert>
           )}
-          {view?.kind === "result" && (
-            <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
-              <Box
-                sx={{
-                  bgcolor: "#E1F5E4",
-                  border: "1.5px solid #8BC48B",
-                  borderRadius: 2,
-                  px: 2.5,
-                  py: 1.5,
-                  width: "100%",
-                  textAlign: "center",
-                }}
-              >
-                <Typography component="p" sx={{ color: "#0F3C3E", fontSize: 15 }}>
-                  <Box component="span" sx={{ fontWeight: 700 }}>
-                    {view.band.risk}.
-                  </Box>{" "}
-                  {view.band.description}
-                </Typography>
-              </Box>
-
-              <Box
-                sx={{
-                  border: "1.5px solid #015D67",
-                  borderRadius: 3,
-                  width: "100%",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 2,
-                  px: 3,
-                  py: 4,
-                }}
-              >
-                <Typography component="p" sx={{ color: "#0F3C3E", fontSize: 20, fontWeight: 700 }}>
-                  {view.band.risk}
-                </Typography>
-                <RiskGauge percentage={view.percentage} />
-              </Box>
+          {result && (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              {general && <ResultPanel band={general.band} percentage={general.percentage} title={scopedResult ? "Resultado geral" : undefined} />}
+              {scopedResult?.dimensions.map(({ id, name, band, percentage }) => (
+                <ResultPanel key={id} title={name} band={band} percentage={percentage} caption="Porcentagem da pontuação" />
+              ))}
             </Box>
           )}
           <Button
