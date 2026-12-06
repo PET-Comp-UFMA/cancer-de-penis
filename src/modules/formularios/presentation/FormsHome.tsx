@@ -567,10 +567,10 @@ export default function FormsHome({ user }: { user: AuthUser }) {
           >
             Bem-vindo, {user.username}
           </Typography>
-          <Typography component="h2" sx={{ color: FOREST_GREEN, fontSize: { xs: 22, sm: 26 }, fontWeight: 700, mt: { xs: 3, sm: 4 } }}>
+          <Typography component="h2" sx={{ color: FOREST_GREEN, fontSize: { xs: 32, sm: 46 }, fontWeight: 700, mt: { xs: 3, sm: 4 }, textAlign: "center" }}>
             Meus Formulários
           </Typography>
-          <Typography sx={{ color: BODY_TEXT, fontSize: { xs: 12, sm: 14 }, fontWeight: 700, mt: 1, mb: 2.5 }}>
+          <Typography sx={{ color: BODY_TEXT, fontSize: { xs: 12, sm: 14 }, fontWeight: 700, mt: 1, mb: 2.5, textAlign: "center" }}>
             Crie novas ferramentas de avaliação.
           </Typography>
           {error && (

@@ -98,18 +98,19 @@ export default function AdminHelp() {
 
             <Box component="section" id="criar-editar" sx={{ scrollMarginTop: 92 }}>
               <Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 23, sm: 28 }, fontWeight: 700, mb: 1.5 }}>Criar e editar formulários</Typography>
-              <Typography sx={{ color: TEXT, lineHeight: 1.75, mb: 2 }}>Crie um novo formulário para começar. O editor tem três blocos.</Typography>
+              <Typography sx={{ color: TEXT, lineHeight: 1.75, mb: 2 }}>Crie um novo formulário para começar. O editor tem quatro etapas.</Typography>
               <Stack component="ol" spacing={1.25} sx={{ color: TEXT, lineHeight: 1.7, pl: 3 }}>
                 <li>Em <strong>Dados do Formulário</strong>, informe o nome e acrescente a descrição, os autores e a imagem quando necessário.</li>
-                <li>Em <strong>Perguntas do Questionário</strong>, cadastre as perguntas, defina os tipos, as alternativas e os pesos e organize a ordem de apresentação.</li>
-                <li>Em <strong>Faixa de Resultados</strong>, configure os intervalos de 0 a 100%, com um resultado para cada faixa e descrição opcional.</li>
+                <li>Em <strong>Domínios de avaliação</strong>, dê um nome para cada grupo de perguntas.</li>
+                <li>Em <strong>Perguntas por domínio</strong>, cadastre as perguntas, as alternativas e os pesos de cada grupo. Preencha as perguntas para confirmar o domínio.</li>
+                <li>Em <strong>Resultados por domínio</strong>, configure intervalos de 0 a 100% para cada grupo e informe o resultado de cada faixa.</li>
               </Stack>
               <Typography sx={{ color: TEXT, lineHeight: 1.75, mt: 2 }}>Clique em <strong>Salvar alterações</strong> para guardar o trabalho. Para retomar, encontre o formulário em <strong>Meus Formulários</strong> e clique no ícone de lápis.</Typography>
             </Box>
 
             <Box component="section" id="publicar" sx={{ scrollMarginTop: 92 }}>
               <Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 23, sm: 28 }, fontWeight: 700, mb: 1.5 }}>Publicar e despublicar</Typography>
-              <Typography sx={{ color: TEXT, lineHeight: 1.75 }}>A publicação só fica disponível quando o nome, as perguntas e as faixas de resultados estão completos. As faixas precisam cobrir corretamente a escala de 0 a 100%, sem lacunas nem sobreposição.</Typography>
+              <Typography sx={{ color: TEXT, lineHeight: 1.75 }}>A publicação só fica disponível quando o formulário tem nome e todos os domínios têm perguntas e resultados completos. As faixas de cada domínio precisam cobrir a escala de 0 a 100%, sem lacunas nem sobreposição.</Typography>
               <Typography sx={{ color: TEXT, lineHeight: 1.75, mt: 2 }}>Depois de publicado, o formulário fica somente para leitura. Para reabrir a edição, use <strong>Retirar formulário da publicação</strong> na lista. Isso suspende o acesso público até que você publique novamente.</Typography>
             </Box>
 
