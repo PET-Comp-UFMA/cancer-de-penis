@@ -629,7 +629,6 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
                         onChange={(value) => updateQuestion(question.id, { prompt: value })}
                         value={question.prompt}
                       />
-                      <Typography sx={{ color: TEXT, fontSize: 11, mt: 0.5 }}>Tipo: {question.type === "likert" ? "Escala Likert" : "Duas opções"}</Typography>
                     </Box>
                     <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 0.25, justifyContent: "flex-end", minWidth: 0 }}>
                       <Button aria-label={`Mover pergunta ${questionIndex + 1} para cima`} disabled={readOnly || questionIndex === 0} onClick={() => moveQuestion(question.id, questions[questionIndex - 1].id)} size="small" sx={{ color: GREEN, minWidth: 28, p: 0 }}>↑</Button>

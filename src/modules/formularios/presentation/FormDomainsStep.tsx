@@ -34,6 +34,7 @@ type InlineEdit = {
   id: string;
   kind: "add" | "legacy" | "rename";
   name: string;
+  originalName: string;
   session: number;
 };
 
@@ -106,14 +107,17 @@ export default function FormDomainsStep({
     const session = nextEditSession.current + 1;
     nextEditSession.current = session;
     finishedEditSession.current = null;
-    setInlineEdit({ id, kind, name, session });
+    setInlineEdit({ id, kind, name, originalName: name, session });
   };
 
   const finishInlineEdit = (edit: InlineEdit, value: string, commit: boolean) => {
     if (finishedEditSession.current === edit.session) return;
     finishedEditSession.current = edit.session;
     setInlineEdit(null);
-    if (!commit) return;
+    if (!commit) {
+      if (edit.kind === "rename") onRename(edit.id, edit.originalName);
+      return;
+    }
 
     const name = value.trim();
     if (!name || name.length > TEXT_LIMITS.dimensionName) return;
@@ -173,7 +177,11 @@ export default function FormDomainsStep({
                   inputRef={inlineInputRef}
                   label="Nome do domínio"
                   onBlur={(event) => finishInlineEdit(inlineEdit, event.target.value, true)}
-                  onChange={(event) => setInlineEdit({ ...inlineEdit, name: event.target.value })}
+                  onChange={(event) => {
+                    const name = event.target.value;
+                    setInlineEdit({ ...inlineEdit, name });
+                    if (inlineEdit.kind === "rename") onRename(inlineEdit.id, name);
+                  }}
                   slotProps={{
                     htmlInput: {
                       maxLength: TEXT_LIMITS.dimensionName,
