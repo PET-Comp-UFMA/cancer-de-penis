@@ -1,0 +1,74 @@
+%% ID: D-03
+%% Tipo: UML Class Diagram — modelo conceitual de domínio
+%% Estado: TO-BE/conceitual — não representa tabelas implementadas
+%% Escopo: agregados, entidades, value objects e operação transitória
+classDiagram
+  direction LR
+
+  class AdminAccount {
+    <<Aggregate Root>>
+    +AdminAccountId id
+    +Username username
+    +AccountStatus status
+    +Role[] roles
+  }
+  class Session {
+    <<Entity>>
+    +SessionId id
+    +Instant expiresAt
+    +Instant revokedAt
+  }
+  class Form {
+    <<Aggregate Root>>
+    +FormId id
+    +CatalogKey catalogKey
+    +FormStatus status
+    +Revision revision
+  }
+  class Question {
+    <<Entity>>
+    +QuestionId id
+    +String prompt
+    +int order
+  }
+  class Alternative {
+    <<Entity>>
+    +AlternativeId id
+    +String label
+    +Score score
+  }
+  class ResultBand {
+    <<Value Object>>
+    +BandId id
+    +Score minScore
+    +Score maxScore
+    +String interpretation
+  }
+  class AuthorCredit {
+    <<Value Object>>
+    +String name
+    +String role
+  }
+  class PublishedSnapshot {
+    <<Value Object>>
+    +Revision publishedRevision
+    +Instant publishedAt
+    +PublishedDefinition definition
+  }
+  class Evaluation {
+    <<Transient Operation>>
+    +evaluate(snapshot, selectedAlternativeIds)
+  }
+
+  AdminAccount "1" --> "0..*" Session : inicia
+  AdminAccount "1" --> "0..*" Form : possui autorização
+  Form *-- "1..*" Question : contém
+  Question *-- "1..*" Alternative : oferece
+  Form *-- "0..*" ResultBand : define
+  Form *-- "0..*" AuthorCredit : exibe
+  Form *-- "0..1" PublishedSnapshot : publica
+  Evaluation ..> PublishedSnapshot : lê
+  Evaluation ..> Alternative : valida IDs
+
+  note for Evaluation "Operação em memória. Não persistir respostas, score ou resultado individual."
+  note for Form "D-03 — UML Class Diagram — TO-BE/conceitual. Escopo: domínio; não é schema físico."

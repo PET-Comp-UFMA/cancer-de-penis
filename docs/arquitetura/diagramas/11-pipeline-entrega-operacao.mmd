@@ -1,0 +1,30 @@
+---
+title: "D-11 — Pipeline/atividade — AS-IS + PENDENTE — CI local; Vercel externo"
+---
+%% ID: D-11
+%% Tipo: UML Activity/Deployment Pipeline View (representação Mermaid)
+%% Estado: AS-IS + PENDENTE — workflow local versionado; integração externa ainda não validada
+%% Escopo: CI, entrega e rotinas administrativas; não é topologia de runtime
+flowchart LR
+  Developer["Desenvolvedor"] --> Commit["push / pull request"]
+  Commit --> GitHub["GitHub"]
+  GitHub --> CI["GitHub Actions\nlint · typecheck · scoring · testes puros · build webpack"]
+  CI -->|"se aprovado"| Review["revisão / merge"]
+  Review -.->|"integração externa não verificada"| Vercel["Vercel\nPreview / Production"]
+
+  Operator["Operador autorizado"] --> Admin["admin:create / reset / disable"]
+  Operator --> Migrate["npm run db:migrate\nDDL/DML — operação controlada"]
+  Admin --> Database[("PostgreSQL / Supabase")]
+  Migrate --> Database
+
+  classDef verified fill:#eef7f7,stroke:#16717b,color:#123b40;
+  classDef controlled fill:#f7f3e8,stroke:#a87920,color:#3f2d0b;
+  classDef pending fill:#fff8ed,stroke:#c28727,color:#62410b,stroke-dasharray: 5 5;
+  class GitHub,CI,Review verified;
+  class Developer,Commit,Operator,Admin,Migrate,Database controlled;
+  class Vercel pending;
+
+  subgraph Legend["Legenda"]
+    L1["linha contínua: fluxo local/definido"]
+    L2["linha tracejada: integração externa ainda não comprovada"]
+  end

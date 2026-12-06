@@ -1,0 +1,20 @@
+%% ID: D-10
+%% Tipo: C4 Container
+%% Estado: AS-IS — monólito modular, não microsserviços
+%% Escopo: containers de execução e principais responsabilidades
+C4Container
+  title D-10 · C4 Containers · AS-IS · monólito modular, não microsserviços
+
+  Person(respondent, "Respondente", "Usa o navegador para responder.")
+  Person(admin, "Administrador", "Administra formulários e contas.")
+
+  System_Boundary(system, "Sistema de formulários e avaliação") {
+    Container(browser, "Navegador", "React 19 + MUI", "Interface de administração e avaliação.")
+    Container(next, "Aplicação web", "Next.js 16 / Pages Router", "Pages, API routes, SSR, composição e autenticação própria.")
+    ContainerDb(db, "Banco de dados", "PostgreSQL via pg", "Contas, sessões e formulários em app_private; JSONB para definição e snapshot.")
+  }
+
+  Rel(respondent, browser, "responde avaliação", "HTTPS")
+  Rel(admin, browser, "administra sistema", "HTTPS")
+  Rel(browser, next, "chama páginas e APIs", "HTTPS")
+  Rel(next, db, "persiste e lê dados", "TLS / PostgreSQL")

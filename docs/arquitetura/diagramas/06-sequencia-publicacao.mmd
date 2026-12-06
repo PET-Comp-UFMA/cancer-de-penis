@@ -1,0 +1,38 @@
+%% ID: D-06
+%% Tipo: UML Sequence Diagram
+%% Estado: AS-IS — publicação de um formulário já salvo
+%% Escopo: publicação, concorrência e snapshot; edição detalhada está em D-12
+sequenceDiagram
+  actor Admin
+  participant UI as FormEditor
+  participant API as PATCH /api/formularios/:id
+  participant App as formularios/application
+  participant Repo as PostgreSQL adapter
+  participant DB as app_private.admin_forms
+
+  Note over Admin,DB: D-06 | UML Sequence | AS-IS | escopo: publicação, concorrência e snapshot
+
+  Admin->>UI: solicita publicação
+  UI->>API: status=published + expectedRevision
+  API->>App: publishForm
+  App->>Repo: updateStatus(published)
+  Repo->>DB: transação + RLS + SELECT FOR UPDATE
+  DB-->>Repo: estado atual e revision
+
+  alt definição incompleta
+    Repo-->>App: FORM_NOT_READY
+    App-->>API: erro 409
+    API-->>UI: publicação recusada
+  else revisão concorrente
+    Repo-->>App: FORM_REVISION_CONFLICT
+    App-->>API: erro 409
+    API-->>UI: atualizar formulário
+  else definição válida
+    Repo->>DB: define catalog_key na primeira publicação
+    Repo->>DB: copia definition para published_definition
+    Repo->>DB: grava published_revision, published_at e status
+    DB-->>Repo: formulário publicado
+    Repo-->>App: FormListItem
+    App-->>API: formulário publicado
+    API-->>UI: confirmação
+  end

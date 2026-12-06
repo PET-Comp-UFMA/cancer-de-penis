@@ -1,0 +1,61 @@
+---
+title: "D-04 — ER físico PostgreSQL — AS-IS — PK/FK/UK, JSONB, migrations 001–007"
+---
+%% ID: D-04
+%% Tipo: ER físico PostgreSQL
+%% Estado: AS-IS — recorte derivado das migrations 001–007
+%% Escopo: tabelas existentes; não é o modelo conceitual do domínio
+%% A unicidade de catalog_key é case-insensitive via upper(catalog_key).
+erDiagram
+  ADMIN_USERS ||--o{ ADMIN_SESSIONS : "user_id"
+  ADMIN_USERS ||--o{ ADMIN_FORMS : "owner_id"
+
+  ADMIN_USERS {
+    uuid id PK
+    text username_display
+    text username_normalized UK
+    text[] roles
+    text status
+    text password_hash
+    boolean must_change_password
+    timestamptz temporary_credential_expires_at
+    timestamptz temporary_credential_used_at
+    timestamptz created_at
+    timestamptz password_changed_at
+  }
+  ADMIN_SESSIONS {
+    uuid id PK
+    uuid user_id FK
+    text token_hash UK
+    timestamptz created_at
+    timestamptz expires_at
+    timestamptz last_seen_at
+    timestamptz revoked_at
+  }
+  AUTH_RATE_LIMITS {
+    text bucket_key PK
+    integer attempts
+    timestamptz window_started_at
+    timestamptz blocked_until
+  }
+  SCHEMA_MIGRATIONS {
+    text name PK
+    text checksum
+    timestamptz applied_at
+  }
+  ADMIN_FORMS {
+    uuid id PK
+    uuid owner_id FK
+    text catalog_key UK
+    text title
+    text description
+    text status
+    text definition_state
+    jsonb definition
+    bigint revision
+    jsonb published_definition
+    bigint published_revision
+    timestamptz published_at
+    timestamptz created_at
+    timestamptz updated_at
+  }

@@ -1,0 +1,80 @@
+@startuml
+' ID: 01-auth-sessoes-rate-limit | Tipo: ER físico detalhado
+' Estado: AS-IS local | Escopo: credenciais, sessões e rate limit em app_private
+' Evidência: db/migrations/001_auth.sql, scripts/db-runtime.ts,
+' docs/arquitetura/diagramas/README.md
+' Limite: nenhum segredo real; bucket_key é apenas a chave persistida, sem regra clínica.
+
+title Autenticação, sessões e rate limit — AS-IS local
+hide methods
+skinparam linetype ortho
+skinparam shadowing false
+skinparam entity {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  FontColor #0F172A
+}
+
+entity "admin_users" as users {
+  * id : uuid <<PK>>
+  --
+  username_display : text <<NOT NULL>>
+  username_normalized : text <<NOT NULL, UK>>
+  roles : text[] <<NOT NULL>>
+  status : text <<NOT NULL>>
+  password_hash : text <<NOT NULL>>
+  must_change_password : boolean <<NOT NULL>>
+  temporary_credential_expires_at : timestamptz
+  temporary_credential_used_at : timestamptz
+  created_at : timestamptz <<NOT NULL>>
+  password_changed_at : timestamptz
+}
+
+entity "admin_sessions" as sessions {
+  * id : uuid <<PK>>
+  --
+  user_id : uuid <<NOT NULL, FK>>
+  token_hash : text <<NOT NULL, UK>>
+  created_at : timestamptz <<NOT NULL>>
+  expires_at : timestamptz <<NOT NULL>>
+  last_seen_at : timestamptz <<NOT NULL>>
+  revoked_at : timestamptz
+}
+
+entity "auth_rate_limits" as limits {
+  * bucket_key : text <<PK>>
+  --
+  attempts : integer <<NOT NULL>>
+  window_started_at : timestamptz <<NOT NULL>>
+  blocked_until : timestamptz
+}
+
+users ||--o{ sessions : "user_id\nON DELETE CASCADE"
+
+note right of users
+Credencial: password_hash persistido; nenhum valor real é exibido.
+roles permite apenas admin/responsavel e exige ao menos um item.
+status: active ou disabled.
+end note
+
+note right of sessions
+Índice adicional: admin_sessions_user_idx(user_id).
+Invariantes de uso: expires_at representa expiração;
+revoked_at representa revogação quando preenchido.
+Token bruto não é modelado: apenas token_hash UNIQUE.
+end note
+
+note right of limits
+Bucket por bucket_key (PK).
+attempts conta tentativas na janela iniciada em
+window_started_at; blocked_until registra bloqueio até um instante.
+Os limites são por bucket persistido; a migration não define
+os valores ou a política de contagem.
+end note
+
+legend left
+== Limite da evidência ==
+As colunas e checks são físicos; os invariantes de expiração/revogação
+descrevem o significado dos campos, não novos CHECK constraints.
+endlegend
+@enduml

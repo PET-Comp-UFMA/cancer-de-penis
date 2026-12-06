@@ -1,0 +1,33 @@
+%% ID: D-05
+%% Tipo: UML State Machine
+%% Estado: AS-IS — ciclo de vida persistido de um formulário
+%% Escopo: status, revisão e snapshot de publicação
+stateDiagram-v2
+  direction LR
+  [*] --> DraftIncomplete: criar [definição incompleta]
+
+  note left of DraftIncomplete
+    D-05 — UML State Machine — AS-IS
+    Escopo: status, revisão e snapshot.
+  end note
+
+  DraftIncomplete --> DraftComplete: salvar [definição válida] / revision + 1
+  DraftComplete --> DraftIncomplete: editar [definição fica incompleta] / revision + 1
+  DraftComplete --> Published: publicar [expectedRevision válida] / copiar snapshot
+
+  Published --> UnpublishedAfterPublication: despublicar [expectedRevision válida] / revision + 1
+  UnpublishedAfterPublication --> Published: republicar [definição completa] / atualizar snapshot
+  Published --> Published: republicar [definição completa] / atualizar snapshot
+
+  note right of Published
+    O snapshot publicado guarda
+    published_definition,
+    published_revision e
+    published_at.
+  end note
+
+  note right of UnpublishedAfterPublication
+    Depois da primeira publicação,
+    a definição permanece congelada
+    para edição e exclusão.
+  end note

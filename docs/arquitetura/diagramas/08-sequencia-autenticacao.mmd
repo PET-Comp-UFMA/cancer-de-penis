@@ -1,0 +1,44 @@
+%% ID: D-08
+%% Tipo: UML Sequence Diagram
+%% Estado: AS-IS — autenticação própria no servidor
+%% Escopo: login, rate limit, sessão, CSRF e cookies
+sequenceDiagram
+  actor Admin
+  participant UI as LoginForm
+  participant API as POST /api/auth/login
+  participant Guard as auth/server
+  participant App as auth/application
+  participant Repo as auth/infrastructure/repository
+  participant DB as app_private.admin_users + admin_sessions + auth_rate_limits
+  participant Browser as Cookies do navegador
+
+  Note over Admin,Browser: D-08 | UML Sequence | AS-IS | escopo: login, rate limit, sessão, CSRF e cookies
+
+  Admin->>UI: informa usuário e senha
+  UI->>API: POST JSON + proteção CSRF/origem
+
+  alt origem ou CSRF inválido
+    API->>Guard: requireMutation
+    Guard-->>API: rejeita requisição
+    API-->>UI: erro 403
+  else requisição protegida
+    API->>App: login
+    App->>Repo: LoginPort.login
+    Repo->>DB: rate limit + usuário + password_hash
+    alt credencial inválida ou rate limit bloqueado
+      DB-->>Repo: rejeita autenticação
+      Repo-->>App: erro de autenticação
+      App-->>API: erro 401/429
+      API-->>UI: login não autorizado
+    else credencial válida
+      Repo->>Repo: gera token aleatório em memória
+      Repo->>DB: grava somente token_hash e session id
+      DB-->>Repo: session id
+      Repo-->>App: usuário + token + session id
+      App-->>API: resultado sem hash
+      API->>Browser: cookie de sessão HttpOnly
+      API->>Browser: cookie/token CSRF
+      API-->>UI: usuário + redirect
+      UI-->>Admin: área administrativa
+    end
+  end

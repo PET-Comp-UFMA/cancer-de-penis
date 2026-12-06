@@ -1,0 +1,85 @@
+@startuml
+allowmixing
+' ID: 03-seguranca-acesso-rls | Tipo: diagrama de acesso e RLS
+' Estado: AS-IS local | Escopo: roles/atores e app_private.admin_forms
+' Evidência: db/migrations/001_auth.sql..006_formularios_publicacao_snapshot.sql,
+' scripts/db-runtime.ts, docs/arquitetura/diagramas/README.md
+' Limite: RLS comprovada somente em admin_forms; não inferir policies para outras tabelas.
+
+title Segurança, grants/revokes e RLS — AS-IS local
+left to right direction
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam rectangle {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+}
+skinparam package {
+  BackgroundColor #EFF6FF
+  BorderColor #1D4ED8
+}
+
+actor "admin operation" as admin
+actor "avaliapen_runtime" as runtime
+actor anon
+actor authenticated
+actor "PUBLIC" as public_role
+
+database "PostgreSQL\ndatabase" as pg_database
+
+package "schema app_private" as app_private {
+  database "admin_users" as users
+  database "admin_sessions" as sessions
+  database "auth_rate_limits" as limits
+  database "admin_forms\nRLS ENABLED" as forms
+  database "schema_migrations" as ledger
+}
+
+admin --> users : conexão administrativa\n(operação local)
+admin --> ledger : scripts/db-migrate.ts\ncria/aplica ledger
+runtime -[#2E7D32]-> pg_database : GRANT CONNECT ON DATABASE
+runtime -[#2E7D32]-> users : GRANT SELECT, UPDATE
+runtime -[#2E7D32]-> forms : GRANT SELECT, INSERT, UPDATE, DELETE
+runtime -[#2E7D32]-> sessions : GRANT SELECT, INSERT, UPDATE
+runtime -[#2E7D32]-> limits : GRANT SELECT, INSERT, UPDATE
+runtime -[#2E7D32]-> app_private : GRANT USAGE ON SCHEMA
+
+note right of runtime
+Role criado por scripts/db-runtime.ts,
+se ainda não existir: LOGIN, NOSUPERUSER,
+NOCREATEDB, NOCREATEROLE, NOREPLICATION,
+NOBYPASSRLS, CONNECTION LIMIT 10.
+Senha gerada localmente; não exibida.
+end note
+
+public_role -[#B91C1C,dashed]-> app_private : REVOKE ALL ON SCHEMA
+anon -[#B91C1C,dashed]-> app_private : revoke se role existir
+authenticated -[#B91C1C,dashed]-> app_private : revoke se role existir
+
+note right of app_private
+001_auth.sql também executa
+REVOKE ALL ON ALL TABLES IN SCHEMA app_private FROM PUBLIC.
+Para anon/authenticated, revoga schema e tabelas quando as roles existem.
+As migrations de formulários repetem o revoke no admin_forms.
+end note
+
+rectangle "RLS policies em admin_forms\n\n- admin_forms_owner_select\n- admin_forms_owner_insert\n- admin_forms_owner_update\n- admin_forms_owner_delete\n- admin_forms_public_published_select" as policies
+forms .. policies
+
+note right of policies
+owner_select: SELECT usando
+owner_id = nullif(current_setting('app.current_user_id', true), '')::uuid
+
+owner_insert: INSERT com WITH CHECK do mesmo owner_id.
+owner_update: UPDATE usando e conferindo o mesmo owner_id.
+owner_delete: DELETE usando o mesmo owner_id.
+public_published_select: SELECT usando status = 'published'.
+end note
+
+legend left
+Linha verde: grant comprovado.
+Linha vermelha tracejada: revoke comprovado.
+RLS/policies não são afirmadas para admin_users,
+admin_sessions, auth_rate_limits ou schema_migrations.
+endlegend
+@enduml

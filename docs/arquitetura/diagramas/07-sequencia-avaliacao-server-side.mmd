@@ -1,0 +1,46 @@
+%% ID: D-07
+%% Tipo: UML Sequence Diagram
+%% Estado: AS-IS — integração transitória server-side implementada localmente
+%% Escopo: leitura, validação e cálculo em memória; sem persistência individual
+sequenceDiagram
+  actor User as Respondente
+  participant Page as SSR /tela-avaliacao/:catalogKey/formulario
+  participant UI as FormQuestionnaire
+  participant API as POST /api/avaliacoes/:catalogKey
+  participant Reader as PublishedFormReader
+  participant DB as app_private.admin_forms
+  participant UseCase as EvaluatePublishedForm
+  participant Domain as scoring puro
+
+  Note over Page: D-07 - UML Sequence - AS-IS - avaliacao transitoria - sem persistencia individual
+
+  Page->>Reader: lê snapshot publicado
+  Reader->>DB: status=published + catalog_key
+  DB-->>Reader: published_definition + published_revision
+  Reader-->>Page: perguntas + revisão publicada
+  Page-->>UI: renderiza questionário
+
+  User->>UI: responde em memória
+  UI->>API: revisão + questionId/optionId
+  API->>UseCase: comando transitório
+  UseCase->>Reader: relê snapshot atual
+  Reader->>DB: consulta publicação
+  DB-->>Reader: snapshot e revisão
+  Reader-->>UseCase: contrato de avaliação
+
+  alt revisão recebida não é a publicada
+    UseCase-->>API: erro de versão
+    API-->>UI: atualizar questionário
+  else alternativa inválida ou incompleta
+    UseCase-->>API: erro de validação
+    API-->>UI: resposta recusada
+  else snapshot e respostas válidos
+    UseCase->>UseCase: valida pertencimento e completude
+    UseCase->>Domain: calcula score, percentual e faixa
+    Domain-->>UseCase: resultado
+    UseCase-->>API: resultado sem answers
+    API-->>UI: score e faixa
+    UI->>UI: mantém resultado somente na sessão visual
+  end
+
+  Note over API,DB: Não persiste respostas, score, resultado ou identidade do respondente.
