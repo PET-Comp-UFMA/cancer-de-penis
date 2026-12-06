@@ -21,16 +21,16 @@ type RiskGaugeProps = {
   caption?: string;
 };
 
-export default function RiskGauge({ percentage, caption = "Porcentagem de Risco" }: RiskGaugeProps) {
+export default function RiskGauge({ percentage, caption }: RiskGaugeProps) {
   const clamped = Math.max(0, Math.min(100, percentage));
   const filledLength = (clamped / 100) * ARC_LENGTH;
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
-      <Box sx={{ position: "relative", width: WIDTH + 40, height: HEIGHT + 8 }}>
+    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, width: "100%" }}>
+      <Box sx={{ position: "relative", width: "100%", maxWidth: WIDTH + 40, aspectRatio: `${WIDTH + 40} / ${HEIGHT + 8}` }}>
         <svg
           role="img"
-          aria-label={`${clamped}% de risco`}
+          aria-label={caption ? `${clamped}% da pontuação` : `${clamped}% de risco`}
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           width="100%"
           height="100%"
@@ -64,7 +64,7 @@ export default function RiskGauge({ percentage, caption = "Porcentagem de Risco"
         </Box>
       </Box>
       <Typography component="p" sx={{ color: TEXT_DARK, fontSize: 15 }}>
-        {caption}
+        {caption ?? "Porcentagem de Risco"}
       </Typography>
     </Box>
   );

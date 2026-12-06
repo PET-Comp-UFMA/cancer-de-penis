@@ -1,0 +1,28 @@
+---
+title: "D-09 — UML Deployment View — AS-IS — runtime; pipeline em D-11"
+---
+%% ID: D-09
+%% Tipo: UML Deployment View (representação Mermaid)
+%% Estado: AS-IS — topologia de runtime localmente comprovada
+%% Escopo: nós, artefatos e comunicações; pipeline está em D-11
+flowchart TB
+  Browser["«node» Navegador\n«artifact» HTML/JS React + MUI"]
+
+  subgraph Vercel["«node» Vercel"]
+    Next["«artifact» Aplicação Next.js 16\nPages Router / API / SSR"]
+    Cron["«artifact» Vercel Cron\nkeepalive diário"]
+  end
+
+  subgraph Supabase["«node» PostgreSQL / Supabase"]
+    Database[("«database» app_private\ncontas, sessões, formulários")]
+  end
+
+  Browser -->|"HTTPS"| Next
+  Cron -->|"HTTPS"| Next
+  Next -->|"TLS / PostgreSQL via pg"| Database
+
+  subgraph Legend["Legenda UML e evidência"]
+    L1["«node»: ambiente de execução"]
+    L2["«artifact»: unidade implantável/executável"]
+    L3["runtime comprovado na configuração local; vínculo externo não inferido"]
+  end

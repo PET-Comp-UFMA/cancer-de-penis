@@ -1,14 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
-import type { ScoreResult } from "../domain/scoring";
+import type { EvaluatePublishedFormResult } from "@/modules/avaliacoes/application/dto/evaluate-published-form";
 
 type ScoringSession =
-  | { status: "result"; score: number; band: ScoreResult["band"]; percentage: number }
+  | { status: "result"; result: EvaluatePublishedFormResult }
   | { status: "error"; code: string };
 
 type ScoringSessionApi = {
-  publishResult: (catalogKey: string, result: ScoreResult) => void;
+  publishResult: (catalogKey: string, result: EvaluatePublishedFormResult) => void;
   publishError: (catalogKey: string, code: string) => void;
   clearResult: (catalogKey: string) => void;
   takeResult: (catalogKey: string) => ScoringSession | null;
@@ -25,8 +25,8 @@ const ScoringSessionContext = createContext<ScoringSessionApi | null>(null);
 export function ScoringSessionProvider({ children }: { children: ReactNode }) {
   const sessions = useRef(new Map<string, ScoringSession>());
 
-  const publishResult = useCallback((catalogKey: string, result: ScoreResult) => {
-    sessions.current.set(catalogKey, { status: "result", score: result.score, band: result.band, percentage: result.percentage });
+  const publishResult = useCallback((catalogKey: string, result: EvaluatePublishedFormResult) => {
+    sessions.current.set(catalogKey, { status: "result", result });
   }, []);
 
   const publishError = useCallback((catalogKey: string, code: string) => {

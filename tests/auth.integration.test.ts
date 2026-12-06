@@ -72,8 +72,11 @@ beforeEach(async () => {
 
 test('SSR requires login; CSRF bootstrap is stable between tabs and never cached', async () => {
   const b = new Browser();
-  const page = await b.request('/admin/formularios');
-  assert.equal(page.status, 307); assert.match(page.headers.get('location')!, /admin\/login/);
+  for (const route of ['/admin', '/admin/formularios', '/admin/ajuda']) {
+    const page = await b.request(route);
+    assert.equal(page.status, 307);
+    assert.match(page.headers.get('location')!, /admin\/login/);
+  }
   const first = await b.request('/api/auth/session');
   assert.equal(first.status, 200); assert.equal(first.data.user, null);
   assert.equal(first.headers.get('cache-control'), 'no-store');
@@ -102,19 +105,25 @@ test('temporary credentials expire, allow one concurrent login and restrict the 
   const attempts = await Promise.all([a.login('temporary.admin'), b.login('temporary.admin')]);
   assert.deepEqual(attempts.map(r => r.status).sort(), [200,401]);
   const winner = attempts[0].status === 200 ? a : b;
-  const page = await winner.request('/admin/formularios');
-  assert.equal(page.status, 307); assert.equal(page.headers.get('location'), '/admin/alterar-senha');
+  for (const route of ['/admin', '/admin/formularios', '/admin/ajuda']) {
+    const page = await winner.request(route);
+    assert.equal(page.status, 307);
+    assert.equal(page.headers.get('location'), '/admin/alterar-senha');
+  }
   await assert.rejects(requireRole({ cookies: { admin_session: winner.token() } }, 'admin'), /PASSWORD_CHANGE_REQUIRED/);
 });
 
 test('password change checks current password, rotates the token and revokes all previous sessions', async () => {
   await account('change.admin'); const a = new Browser(), other = new Browser();
-  assert.equal((await a.login('change.admin')).status, 200);
+  const loggedIn = await a.login('change.admin');
+  assert.equal(loggedIn.status, 200);
+  assert.equal(loggedIn.data.redirectTo, '/admin/formularios');
   assert.equal((await other.login('change.admin')).status, 200);
   const old = a.token(), oldCsrf = a.csrf;
   assert.equal((await a.request('/api/auth/change-password', { currentPassword: 'wrong', newPassword: 'New-test-password-1234' })).status, 400);
   const changed = await a.request('/api/auth/change-password', { currentPassword: password, newPassword: 'New-test-password-1234' });
   assert.equal(changed.status, 200); assert.notEqual(a.token(), old); assert.notEqual(a.csrf, oldCsrf);
+  assert.equal(changed.data.redirectTo, '/admin/formularios');
   assert.equal((await a.request('/api/auth/session')).data.user.username, 'change.admin');
   assert.equal((await other.request('/api/auth/session')).data.user, null);
   const stolen = new Browser(); stolen.cookies.set('admin_session', old);

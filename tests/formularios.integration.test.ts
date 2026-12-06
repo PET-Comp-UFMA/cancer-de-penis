@@ -288,6 +288,61 @@ test('API cria, recarrega e publica uma definição completa com revisão', asyn
   assert.equal((await otherBrowser.request(`/api/formularios/${created.data.id}`)).status, 404);
 });
 
+test('domínios persistem no snapshot e têm resultados independentes', async () => {
+  const owner = await account('forms.domains.owner');
+  const admin = new Browser();
+  assert.equal((await admin.login(owner.username)).status, 200);
+  const question = { id: 'q1', prompt: 'Pergunta de teste', type: 'two-options', alternatives: [
+    { id: 'low', label: 'A', score: -2 }, { id: 'high', label: 'B', score: 3 },
+  ] };
+  const band = { id: 'b1', minScore: 0, maxScore: 100, risk: 'Faixa de teste', description: '' };
+  const draft = {
+    schemaVersion: 1, title: 'Formulário com domínios', description: '', imageDataUrl: null, authors: [],
+    questions: [], resultBands: [], dimensions: [
+      { id: 'um', name: 'Primeiro domínio', description: '', questions: [question], resultBands: [] },
+      { id: 'dois', name: 'Segundo domínio', description: '', questions: [question], resultBands: [band] },
+    ],
+  };
+  const incompleteDomain = { ...draft, dimensions: [{ ...draft.dimensions[0], questions: [] }] };
+  const invalid = await admin.request('/api/formularios', { definition: incompleteDomain });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.data.code, 'FORM_INVALID_DEFINITION');
+
+  const created = await admin.request('/api/formularios', { definition: draft });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.definitionState, 'incomplete');
+  const formUrl = `/api/formularios/${created.data.id}`;
+  const blocked = await admin.request(formUrl, { status: 'published', expectedRevision: 0 }, 'PATCH');
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.data.code, 'FORM_NOT_READY');
+
+  const definition = { ...draft, dimensions: draft.dimensions.map((domain) => ({ ...domain, resultBands: [band] })) };
+  const saved = await admin.request(formUrl, { definition, expectedRevision: 0 }, 'PATCH');
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.definitionState, 'complete');
+  const published = await admin.request(formUrl, { status: 'published', expectedRevision: saved.data.revision }, 'PATCH');
+  assert.equal(published.status, 200);
+
+  const visitor = new Browser();
+  const catalogKey = published.data.catalogKey;
+  const publicForm = await visitor.request(`/api/formularios/publicados/${catalogKey}`);
+  assert.equal(publicForm.status, 200);
+  assert.deepEqual(publicForm.data.definition, definition);
+  const evaluation = await visitor.request(`/api/avaliacoes/${catalogKey}`, {
+    publishedRevision: publicForm.data.publishedRevision,
+    answers: [
+      { dimensionId: 'um', questionId: 'q1', optionId: 'high' },
+      { dimensionId: 'dois', questionId: 'q1', optionId: 'low' },
+    ],
+  });
+  assert.equal(evaluation.status, 200);
+  assert.equal(evaluation.data.general, null);
+  assert.equal('answers' in evaluation.data, false);
+  assert.deepEqual(evaluation.data.dimensions.map(({ id, score, percentage }: { id: string; score: number; percentage: number }) => [id, score, percentage]), [
+    ['um', 3, 100], ['dois', -2, 0],
+  ]);
+});
+
 test('formulário despublicado pode ser editado e republicado com nova revisão', async () => {
   const owner = await account('forms.snapshot.owner');
   const browser = new Browser();

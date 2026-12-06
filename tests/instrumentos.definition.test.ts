@@ -158,3 +158,25 @@ test('published definitions preserve the visual distinction between options and 
   assert.equal(publicDefinition.questions[0].answerType, 'single-choice');
   assert.equal(publicDefinition.questions[1].answerType, 'likert');
 });
+
+test('published domains retain their own questions and bands', () => {
+  const { editable } = instrument('PENRISK');
+  const definition = toPublicDefinition({
+    catalogKey: 'formulario-teste',
+    title: 'Formulário teste',
+    description: '',
+    definition: {
+      ...editable,
+      questions: [],
+      resultBands: [],
+      dimensions: [{ id: 'dominio', name: 'Domínio de teste', description: '', questions: editable.questions, resultBands: editable.resultBands }],
+    },
+  });
+
+  assert.equal(definition.questionnaireStatus, 'ready');
+  assert.deepEqual(definition.questions, []);
+  assert.deepEqual(definition.resultBands, []);
+  assert.equal(definition.dimensions?.[0]?.name, 'Domínio de teste');
+  assert.equal(definition.dimensions?.[0]?.questions[0]?.answerType, 'single-choice');
+  assert.deepEqual(definition.dimensions?.[0]?.resultBands, editable.resultBands);
+});

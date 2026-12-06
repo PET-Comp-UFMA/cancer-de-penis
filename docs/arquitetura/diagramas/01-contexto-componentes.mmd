@@ -1,0 +1,18 @@
+%% ID: D-01
+%% Tipo: C4 System Context
+%% Estado: AS-IS — contexto validado pela aplicação atual
+%% Escopo: pessoas, sistema e dependência externa de dados
+C4Context
+  title D-01 · C4 Contexto · AS-IS · pessoas, sistema e dados
+
+  Person(respondent, "Respondente", "Preenche uma avaliação publicada no navegador.")
+  Person(admin, "Administrador", "Cria, edita, publica e administra formulários.")
+  System(app, "Sistema de formulários e avaliação", "Monólito modular Next.js 16 com Pages Router, auth própria e avaliação transitória.")
+  System_Ext(db, "PostgreSQL / Supabase", "Dados de contas, sessões, formulários e snapshots.")
+
+  Rel(respondent, app, "responde avaliação publicada", "HTTPS")
+  Rel(admin, app, "administra formulários e contas", "HTTPS")
+  Rel_R(app, db, "lê / grava", "TLS")
+
+  UpdateElementStyle(app, $fontSize="24")
+  UpdateElementStyle(db, $fontSize="20")

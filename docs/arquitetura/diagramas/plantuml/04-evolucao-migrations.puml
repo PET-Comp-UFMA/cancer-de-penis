@@ -1,0 +1,88 @@
+@startuml
+' ID: 04-evolucao-migrations | Tipo: timeline de evolução física
+' Estado: AS-IS local | Escopo: migrations 001..007 e ledger
+' Evidência: db/migrations/001_auth.sql..007_formularios_endereco_unico.sql,
+' scripts/db-migrate.ts, docs/arquitetura/diagramas/README.md
+' Limite: sequência local das migrations; não comprova estado do banco remoto.
+
+title Evolução física do banco — migrations 001..007 (AS-IS local)
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam activity {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+}
+skinparam note {
+  BackgroundColor #FFF7ED
+  BorderColor #C2410C
+}
+
+start
+:scripts/db-migrate.ts;
+note right
+CREATE SCHEMA IF NOT EXISTS app_private
+CREATE TABLE app_private.schema_migrations
+(name PK, checksum NOT NULL, applied_at NOT NULL)
+Adquire lock transacional, ordena arquivos,
+verifica checksum e registra cada migration.
+end note
+
+partition "001_auth.sql" {
+  :Cria app_private;
+  :Cria admin_users;
+  :Cria admin_sessions\n(user_id FK, token_hash UK, índice por user_id);
+  :Cria auth_rate_limits;
+  :Revoga acesso PUBLIC e roles web\n(anon/authenticated se existirem);
+}
+
+partition "002_formularios.sql" {
+  :Cria admin_forms\n(owner_id FK, catalog_key por owner UK);
+  :Índice owner_updated;
+  :Habilita RLS;
+  :Policy admin_forms_owner_select;
+  :Revoga acesso de PUBLIC e roles web;
+}
+
+partition "003_formularios_publicos.sql" {
+  :Índice publicado por updated_at/id;
+  :Policy admin_forms_public_published_select\n(status = 'published');
+  :Concede SELECT ao avaliapen_runtime\nse a role existir;
+}
+
+partition "004_formularios_dois_estados.sql" {
+  :Troca draft para unpublished;
+  :admin_forms_status_check\n(unpublished | published);
+  :Policies owner_update e owner_delete;
+  :Publica PENRISK/QUALIPEN quando aplicável;
+  :Concede SELECT/UPDATE/DELETE ao runtime\nse a role existir;
+}
+
+partition "005_formularios_definicao.sql" {
+  :Adiciona definition jsonb NOT NULL\ne revision bigint NOT NULL;
+  :Policy admin_forms_owner_insert;
+  :Concede INSERT ao runtime\nse a role existir;
+}
+
+partition "006_formularios_publicacao_snapshot.sql" {
+  :Adiciona published_definition jsonb,\npublished_revision bigint, published_at;
+  :Preenche snapshot de publicados;
+  :Índice admin_forms_published_snapshot_idx;
+  :Concede SELECT ao runtime\nse a role existir;
+}
+
+partition "007_formularios_endereco_unico.sql" {
+  :Cria admin_forms_catalog_key_global_idx;
+  note right
+  UNIQUE global case-insensitive:
+  upper(catalog_key), em todas as contas.
+  A UK histórica (owner_id, catalog_key)
+  permanece no modelo.
+  end note
+}
+stop
+
+legend left
+Cada bloco representa SQL local comprovado, não uma proposta.
+O runtime role é criado separadamente por scripts/db-runtime.ts.
+endlegend
+@enduml

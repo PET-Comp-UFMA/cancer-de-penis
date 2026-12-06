@@ -1,0 +1,88 @@
+@startuml
+allowmixing
+' ID: 02-formularios-jsonb-publicacao | Tipo: ER físico + expansão lógica de JSONB
+' Estado: AS-IS local | Escopo: admin_forms, owner, definição e snapshot publicado
+' Evidência: db/migrations/002_formularios.sql..007_formularios_endereco_unico.sql,
+' docs/arquitetura/diagramas/README.md
+' Limite: itens internos são payload JSONB, não tabelas nem relações físicas.
+
+title Formulários, JSONB e publicação — app_private.admin_forms — AS-IS local
+hide methods
+skinparam linetype ortho
+skinparam shadowing false
+skinparam entity {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  FontColor #0F172A
+}
+skinparam note {
+  BackgroundColor #FFF7ED
+  BorderColor #C2410C
+}
+
+entity "admin_users" as owners {
+  * id : uuid <<PK>>
+  username_normalized : text <<UK, NOT NULL>>
+}
+
+entity "admin_forms" as forms {
+  * id : uuid <<PK>>
+  --
+  owner_id : uuid <<FK, NOT NULL>>
+  catalog_key : text <<NOT NULL>>
+  title : text <<NOT NULL>>
+  description : text <<NOT NULL>>
+  status : text <<NOT NULL>>
+  definition_state : text <<NOT NULL>>
+  created_at : timestamptz <<NOT NULL>>
+  updated_at : timestamptz <<NOT NULL>>
+  definition : jsonb <<NOT NULL>>
+  revision : bigint <<NOT NULL>>
+  published_definition : jsonb
+  published_revision : bigint
+  published_at : timestamptz
+}
+
+owners ||--o{ forms : "owner_id\nON DELETE CASCADE"
+
+rectangle "definition : jsonb\n(payload, não tabela)\n\nschemaVersion\ntitle\ndescription\nimageDataUrl\nauthors\nquestions\nresultBands" as definition
+rectangle "published_definition : jsonb\n(snapshot, não tabela)\n\nschemaVersion\ntitle\ndescription\nimageDataUrl\nauthors\nquestions\nresultBands" as snapshot
+forms .. definition : "documento editável"
+forms .. snapshot : "snapshot publicado"
+
+note right of forms
+Constraints/checks nomeados ou comprovados:
+- admin_forms_owner_catalog_key_unique: UK (owner_id, catalog_key)
+- admin_forms_status_check: unpublished ou published
+- definition_state: incomplete ou complete
+- índice global UNIQUE admin_forms_catalog_key_global_idx
+  em upper(catalog_key), migration 007
+
+Índices/policies nomeados:
+admin_forms_owner_updated_idx
+admin_forms_published_updated_idx
+admin_forms_published_snapshot_idx
+admin_forms_owner_select
+admin_forms_owner_insert
+admin_forms_owner_update
+admin_forms_owner_delete
+admin_forms_public_published_select
+end note
+
+note bottom of definition
+Expansão lógica para leitura do documento JSONB.
+Não existem tabelas implementadas para authors, questions,
+resultBands ou qualquer item interno.
+end note
+
+note bottom of snapshot
+published_revision e published_at acompanham o snapshot.
+revision suporta revisão otimista do documento editável;
+published_definition preserva a versão publicada.
+end note
+
+legend left
+Linha contínua: FK física.
+Linha tracejada: conteúdo JSONB lógico, sem tabela/PK/FK.
+endlegend
+@enduml

@@ -1,0 +1,38 @@
+%% ID: D-12
+%% Tipo: UML Sequence Diagram
+%% Estado: AS-IS — edição administrativa com revisão otimista
+%% Escopo: validação, RLS, persistência JSONB e conflito de revisão
+sequenceDiagram
+  actor Admin
+  participant UI as FormEditor
+  participant API as PATCH /api/formularios/:id
+  participant App as formularios/application
+  participant Repo as PostgreSQL adapter
+  participant DB as app_private.admin_forms
+
+  Note over Admin,DB: D-12 | UML Sequence | AS-IS | escopo: edição, RLS, JSONB e revisão otimista
+
+  Admin->>UI: edita definição
+  UI->>API: definition + expectedRevision
+  API->>App: saveForm
+  App->>App: valida definição e estado
+
+  alt definição inválida
+    App-->>API: erro de validação
+    API-->>UI: erro 400
+  else definição válida
+    App->>Repo: updateDefinition
+    Repo->>DB: transação + set_config(current_user_id)
+    DB-->>Repo: estado atual e revision
+    alt expectedRevision divergente
+      Repo-->>App: FORM_REVISION_CONFLICT
+      App-->>API: erro 409
+      API-->>UI: recarregar formulário
+    else revisão válida
+      Repo->>DB: UPDATE JSONB + revision + 1
+      DB-->>Repo: FormDetail
+      Repo-->>App: formulário salvo
+      App-->>API: DTO sem registro SQL
+      API-->>UI: edição salva
+    end
+  end

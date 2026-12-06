@@ -1,5 +1,4 @@
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
-import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
@@ -17,13 +16,14 @@ import {
   CircularProgress,
   Dialog,
   IconButton,
+  MenuItem,
   Stack,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import { useRouter } from "next/router";
-import { ChangeEvent, useEffect, useId, useMemo, useState } from "react";
+import { ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import type { AuthUser } from "@/modules/auth/presentation/api";
 import { getSession, logout } from "@/modules/auth/presentation/api";
 import { AdminHeader } from "@/modules/admin/presentation/AdminChrome";
@@ -37,8 +37,11 @@ import {
   updateFormStatus,
   type FormDetail,
 } from "./api";
-import type { FormDefinition, FormQuestionType } from "../domain/types";
-import { questionsComplete, resultBandsComplete } from "../domain/completeness";
+import FormDomainsStep from "./FormDomainsStep";
+import FormPagePreview from "./FormPagePreview";
+import FormWizardProgress from "./FormWizardProgress";
+import type { FormDefinition, FormDimension, FormQuestionType, FormResultBand } from "../domain/types";
+import { definitionState, questionsComplete, resultBandsComplete } from "../domain/completeness";
 import { cleanAuthorName } from "../domain/author-name";
 import { TEXT_LIMITS } from "../domain/limits";
 import { canEditForm } from "../domain/form-lifecycle";
@@ -48,6 +51,9 @@ const BACKGROUND = "#FAFCFC";
 const TEXT = "#425466";
 const BORDER = "#D9D9D9";
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const LAST_STEP = 3;
+type QuestionScope = Pick<FormDefinition, "questions" | "resultBands">;
+const emptyScope: QuestionScope = { questions: [], resultBands: [] };
 
 const id = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const emptyAlternative = () => ({ id: id("alternative"), label: "", score: null });
@@ -85,7 +91,8 @@ const emptyDefinition = (): FormDefinition => ({
   imageDataUrl: null,
   authors: [{ id: id("author"), name: "", institution: "" }],
   questions: [],
-  resultBands: [{ id: id("band"), minScore: null, maxScore: null, risk: "", description: "" }],
+  resultBands: [],
+  dimensions: [],
 });
 
 // Author photos appear as small cards; downscale in the browser so the definition stays light.
@@ -114,13 +121,61 @@ function numberOrNull(value: string) {
 }
 
 // `maxLength` shows a "used/total" counter under the field's right corner.
-function Input({ label, value, onChange, maxLength, disabled = false, multiline = false, required = false, type = "text", externalLabel = false, fieldHeight, multilineHeight }: {
-  label: string; value: string; onChange: (value: string) => void; maxLength: number; disabled?: boolean; multiline?: boolean; required?: boolean; type?: string; externalLabel?: boolean; fieldHeight?: number; multilineHeight?: number;
+function Input({ label, value, onChange, maxLength, errorMessage, disabled = false, multiline = false, required = false, type = "text", externalLabel = false, fieldHeight, multilineHeight }: {
+  label: string; value: string; onChange: (value: string) => void; maxLength: number; errorMessage?: string; disabled?: boolean; multiline?: boolean; required?: boolean; type?: string; externalLabel?: boolean; fieldHeight?: number; multilineHeight?: number;
 }) {
   const inputId = useId();
-  const counter = <Box component="span" aria-live={value.length >= maxLength ? "polite" : "off"} sx={{ display: "block", textAlign: "right" }}>{value.length}/{maxLength}</Box>;
-  const field = <TextField id={inputId} disabled={disabled} error={value.length > maxLength} fullWidth helperText={counter} label={externalLabel ? undefined : label} multiline={multiline} onChange={(event) => onChange(event.target.value)} required={required} size="small" slotProps={{ htmlInput: { maxLength }, formHelperText: { sx: { color: value.length >= maxLength ? "#B3261E" : TEXT, fontSize: 11, mt: 0.25, mx: 0.5 } } }} type={type} value={value} sx={{ "& .MuiOutlinedInput-root": { alignItems: multiline ? "flex-start" : "center", borderRadius: "5px", bgcolor: "#fff", minHeight: fieldHeight }, "& .MuiInputBase-inputMultiline": { minHeight: multilineHeight, padding: multilineHeight ? "14px" : undefined }, "& .MuiInputLabel-root": { color: TEXT, fontSize: 13 } }} />;
-  return externalLabel ? <Box sx={{ width: "100%" }}><Box component="label" htmlFor={inputId} sx={{ color: TEXT, display: "block", fontSize: 12, fontWeight: 600, mb: 0.75 }}>{label}{required ? " *" : ""}</Box>{field}</Box> : field;
+  const fieldError = disabled ? undefined : errorMessage;
+  const invalid = Boolean(fieldError) || value.length > maxLength;
+  const helper = (
+    <Box component="span" sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, justifyContent: "space-between" }}>
+      {fieldError && <span>{fieldError}</span>}
+      <Box component="span" aria-live={value.length >= maxLength ? "polite" : "off"} sx={{ ml: "auto" }}>{value.length}/{maxLength}</Box>
+    </Box>
+  );
+  const field = (
+    <TextField
+      id={inputId}
+      disabled={disabled}
+      error={invalid}
+      fullWidth
+      helperText={helper}
+      label={externalLabel ? undefined : label}
+      multiline={multiline}
+      onChange={(event) => onChange(event.target.value)}
+      required={required}
+      size="small"
+      slotProps={{ htmlInput: { maxLength }, formHelperText: { sx: { color: invalid || value.length >= maxLength ? "error.main" : TEXT, fontSize: 11, mt: 0.25, mx: 0.5 } } }}
+      type={type}
+      value={value}
+      sx={{
+        "& .MuiOutlinedInput-root": { alignItems: multiline ? "flex-start" : "center", borderRadius: "5px", bgcolor: "#fff", minHeight: fieldHeight },
+        "& .MuiInputBase-inputMultiline": { minHeight: multilineHeight, padding: multilineHeight ? "14px" : undefined },
+        "& .MuiInputLabel-root": { color: invalid ? "error.main" : TEXT, fontSize: 13 },
+      }}
+    />
+  );
+  if (!externalLabel) return field;
+  return (
+    <Box sx={{ width: "100%" }}>
+      <Box component="label" htmlFor={inputId} sx={{ color: invalid ? "error.main" : TEXT, display: "block", fontSize: 12, fontWeight: 600, mb: 0.75 }}>{label}{required ? " *" : ""}</Box>
+      {field}
+    </Box>
+  );
+}
+
+function boundError(value: number | null) {
+  if (value === null) return "Informe o limite.";
+  if (!Number.isFinite(value) || value < 0 || value > 100) return "Use de 0 a 100%.";
+}
+
+function bandFieldErrors({ minScore, maxScore, risk }: FormResultBand) {
+  const inverted = minScore !== null && maxScore !== null && minScore > maxScore;
+  return {
+    min: boundError(minScore) ?? (inverted ? "Use um valor menor ou igual a Até." : undefined),
+    max: boundError(maxScore) ?? (inverted ? "Use um valor maior ou igual a De." : undefined),
+    risk: risk.trim() ? undefined : "Informe o resultado.",
+  };
 }
 
 export default function FormEditor({ formId, initialForm }: { user: AuthUser; formId?: string; initialForm?: FormDetail }) {
@@ -138,9 +193,35 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const [success, setSuccess] = useState("");
   const [typeDialog, setTypeDialog] = useState(false);
   const [draggedQuestion, setDraggedQuestion] = useState<string | null>(null);
+  const [step, setStep] = useState(0);
+  const [selectedDomainId, setSelectedDomainId] = useState("");
+  const [legacyDomainName, setLegacyDomainName] = useState("");
+  const stepContent = useRef<HTMLFieldSetElement>(null);
+  const domainSelectId = useId();
+  const progressHintId = useId();
+  const imageGuidanceId = useId();
+  const leaveDialogId = useId();
+  const shouldFocusStep = useRef(false);
   const readOnly = !canEditForm(status);
-  const hasUnsavedChanges = useMemo(() => !readOnly && JSON.stringify(definition) !== savedSnapshot, [definition, readOnly, savedSnapshot]);
+  const dimensions = definition.dimensions ?? [];
+  const hasLegacyContent = definition.questions.length > 0 || definition.resultBands.length > 0;
+  const scopes = [
+    ...(hasLegacyContent ? [{ id: "", name: "Questionário existente", questions: definition.questions, resultBands: definition.resultBands }] : []),
+    ...dimensions,
+  ];
+  const activeScope = scopes.find((scope) => scope.id === selectedDomainId) ?? scopes[0];
+  const { questions, resultBands } = activeScope ?? emptyScope;
+  const incompleteDomain = dimensions.some((domain) => !domain.name.trim() || !questionsComplete(domain));
+  const pendingLegacyName = legacyDomainName.trim().length > 0;
+  const hasUnsavedChanges = !readOnly && (JSON.stringify(definition) !== savedSnapshot || pendingLegacyName);
   const leaveGuard = useLeaveGuard(hasUnsavedChanges, "Sair sem salvar? As alterações que você fez neste formulário serão perdidas.");
+
+  useEffect(() => {
+    if (shouldFocusStep.current) {
+      shouldFocusStep.current = false;
+      stepContent.current?.focus();
+    }
+  }, [step]);
 
   // Alerts render at the top of the editor; bring them into view.
   useEffect(() => {
@@ -182,6 +263,14 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   }
 
   async function persist(nextStatus?: "published") {
+    if (pendingLegacyName) {
+      setError("Avance para associar as perguntas existentes ao domínio antes de salvar.");
+      return null;
+    }
+    if (incompleteDomain) {
+      setError("Preencha as perguntas de cada domínio ou remova os domínios incompletos antes de salvar.");
+      return null;
+    }
     setBusy(true); setError(""); setSuccess("");
     let formIdToSave = currentId;
     let createdNew = false;
@@ -217,10 +306,121 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
 
   async function signOut() { try { const token = csrfToken || (await getSession()).csrfToken; await logout(token); await router.replace("/admin/login"); } catch { setError("Não foi possível sair."); } }
   function updateDefinition(patch: Partial<FormDefinition>) { setDefinition((current) => ({ ...current, ...patch })); }
-  function updateQuestion(questionId: string, patch: Partial<FormDefinition["questions"][number]>) { updateDefinition({ questions: definition.questions.map((question) => question.id === questionId ? { ...question, ...patch } : question) }); }
-  function updateAlternative(questionId: string, alternativeId: string, patch: { label?: string; score?: number | null }) { updateDefinition({ questions: definition.questions.map((question) => question.id === questionId ? { ...question, alternatives: question.alternatives.map((alternative) => alternative.id === alternativeId ? { ...alternative, ...patch } : alternative) } : question) }); }
-  function removeQuestion(questionId: string) { updateDefinition({ questions: definition.questions.filter((question) => question.id !== questionId) }); }
-  function moveQuestion(fromId: string, toId: string) { const questions = [...definition.questions]; const from = questions.findIndex((question) => question.id === fromId); const to = questions.findIndex((question) => question.id === toId); if (from < 0 || to < 0) return; const [item] = questions.splice(from, 1); questions.splice(to, 0, item); updateDefinition({ questions }); }
+  function updateScope(update: (scope: QuestionScope) => Partial<QuestionScope>) {
+    if (!activeScope) return;
+    setDefinition((current) => {
+      if (!activeScope.id) return { ...current, ...update(current) };
+      return {
+        ...current,
+        dimensions: current.dimensions?.map((domain) => domain.id === activeScope.id ? { ...domain, ...update(domain) } : domain),
+      };
+    });
+  }
+
+  function changeQuestion(questionId: string, update: (question: FormDefinition["questions"][number]) => FormDefinition["questions"][number]) {
+    updateScope((scope) => ({ questions: scope.questions.map((question) => question.id === questionId ? update(question) : question) }));
+  }
+
+  function updateQuestion(questionId: string, patch: Partial<FormDefinition["questions"][number]>) {
+    changeQuestion(questionId, (question) => ({ ...question, ...patch }));
+  }
+
+  function updateAlternative(questionId: string, alternativeId: string, patch: { label?: string; score?: number | null }) {
+    changeQuestion(questionId, (question) => ({
+      ...question,
+      alternatives: question.alternatives.map((alternative) => alternative.id === alternativeId ? { ...alternative, ...patch } : alternative),
+    }));
+  }
+
+  function removeQuestion(questionId: string) {
+    updateScope((scope) => ({ questions: scope.questions.filter((question) => question.id !== questionId) }));
+  }
+
+  function moveQuestion(fromId: string, toId: string) {
+    updateScope((scope) => {
+      const reordered = [...scope.questions];
+      const from = reordered.findIndex((question) => question.id === fromId);
+      const to = reordered.findIndex((question) => question.id === toId);
+      if (from < 0 || to < 0) return {};
+      const [item] = reordered.splice(from, 1);
+      reordered.splice(to, 0, item);
+      return { questions: reordered };
+    });
+  }
+
+  function updateBand(bandId: string, patch: Partial<FormDefinition["resultBands"][number]>) {
+    updateScope((scope) => ({ resultBands: scope.resultBands.map((band) => band.id === bandId ? { ...band, ...patch } : band) }));
+  }
+
+  function addDomain(name: string) {
+    const domain: FormDimension = { id: id("domain"), name, description: "", questions: [], resultBands: [] };
+    setDefinition((current) => ({ ...current, dimensions: [...(current.dimensions ?? []), domain] }));
+  }
+
+  function renameDomain(domainId: string, name: string) {
+    setDefinition((current) => ({
+      ...current,
+      dimensions: current.dimensions?.map((domain) => domain.id === domainId ? { ...domain, name } : domain),
+    }));
+  }
+
+  function removeDomain(domainId: string) {
+    setDefinition((current) => {
+      const domains = current.dimensions;
+      const hasExistingQuestionsOrBands = current.questions.length > 0 || current.resultBands.length > 0;
+      if (!domains || (!hasExistingQuestionsOrBands && domains[0]?.id === domainId)) return current;
+      return { ...current, dimensions: domains.filter((domain) => domain.id !== domainId) };
+    });
+  }
+
+  function moveDomain(domainId: string, offset: -1 | 1) {
+    setDefinition((current) => {
+      const domains = current.dimensions;
+      if (!domains) return current;
+      const from = domains.findIndex((domain) => domain.id === domainId);
+      const to = from + offset;
+      if (from < 0 || to < 0 || to >= domains.length) return current;
+
+      const reordered = [...domains];
+      [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+      return { ...current, dimensions: reordered };
+    });
+  }
+
+  function changeStep(next: number) {
+    shouldFocusStep.current = true;
+    setStep(next);
+  }
+
+  function returnToForms() {
+    leaveGuard.guard(() => router.push("/admin/formularios"));
+  }
+
+  function goToQuestions() {
+    if (!readOnly) {
+      const legacyDomain: FormDimension | null = hasLegacyContent ? {
+        id: id("domain"),
+        name: legacyDomainName.trim(),
+        description: "",
+        questions: definition.questions,
+        resultBands: definition.resultBands,
+      } : null;
+      const questionDomains = legacyDomain ? [legacyDomain, ...dimensions] : dimensions;
+      const withStarterQuestions = questionDomains.map((domain) => domain.questions.length > 0
+        ? domain
+        : { ...domain, questions: [emptyQuestion("two-options")] });
+
+      if (legacyDomain) {
+        updateDefinition({ questions: [], resultBands: [], dimensions: withStarterQuestions });
+        setLegacyDomainName("");
+        setSelectedDomainId(legacyDomain.id);
+      } else if (dimensions.some((domain) => domain.questions.length === 0)) {
+        updateDefinition({ dimensions: withStarterQuestions });
+      }
+    }
+    setError("");
+    changeStep(2);
+  }
 
   // "Salvar e sair": leave only if the save went through (a failed save shows its warning instead).
   async function saveAndLeave() {
@@ -256,45 +456,353 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
     const reader = new FileReader(); reader.onload = () => updateDefinition({ imageDataUrl: String(reader.result) }); reader.readAsDataURL(file);
   }
 
-  const stepsComplete = useMemo(() => [
+  const pendingQuestionScopes = scopes.filter((scope) => !questionsComplete(scope));
+  const pendingBandScopes = scopes.filter((scope) => !resultBandsComplete(scope));
+  const stepsComplete = [
     Boolean(definition.title.trim()),
-    questionsComplete(definition),
-    resultBandsComplete(definition),
-  ], [definition]);
-  const missingSteps = ["01 - Dados do Formulário (nome)", "02 - Perguntas (texto, alternativas e pontuações)", "03 - Faixas de Resultados (de 0 a 100%, sem lacunas nem sobreposição)"]
-    .filter((_, index) => !stepsComplete[index]);
-  const canPublish = missingSteps.length === 0;
+    scopes.length > 0 && dimensions.every((domain) => domain.name.trim()) && (!hasLegacyContent || readOnly || pendingLegacyName),
+    scopes.length > 0 && pendingQuestionScopes.length === 0,
+    scopes.length > 0 && pendingBandScopes.length === 0,
+  ];
+  const canPublish = definitionState(definition) === "complete";
+  const pendingScopes = readOnly ? [] : step === LAST_STEP ? pendingBandScopes : pendingQuestionScopes;
+  const otherPendingScopes = pendingScopes.filter((scope) => scope.id !== activeScope?.id);
+  const activeResultsPending = pendingBandScopes.includes(activeScope);
+  const showCoverageError = !readOnly && activeResultsPending && resultBands.length > 0
+    && resultBands.every((band) => Object.values(bandFieldErrors(band)).every((message) => !message));
+  const showProgressHint = !readOnly && (step === LAST_STEP ? !canPublish : !stepsComplete[step]);
+  const domainSelect = activeScope && (
+    <TextField
+      data-testid="dimension-select"
+      id={domainSelectId}
+      label="Domínio de avaliação"
+      onChange={(event) => setSelectedDomainId(event.target.value)}
+      select
+      size="small"
+      slotProps={{ select: { renderValue: () => activeScope.name } }}
+      value={activeScope.id}
+      sx={{ minWidth: { xs: "100%", sm: 220 }, maxWidth: "100%" }}
+    >
+      {scopes.map((scope, index) => {
+        const pending = pendingScopes.includes(scope);
+        const pendingId = `${domainSelectId}-pending-${index}`;
+        return (
+          <MenuItem key={scope.id} value={scope.id} aria-label={scope.name} aria-describedby={pending ? pendingId : undefined}>
+            {scope.name}
+            {pending && <Typography component="span" id={pendingId} sx={{ color: "error.main", fontSize: 12, ml: 1 }}>Pendente</Typography>}
+          </MenuItem>
+        );
+      })}
+    </TextField>
+  );
   if (loading) return <Box sx={{ alignItems: "center", display: "flex", flex: 1, justifyContent: "center" }}><CircularProgress sx={{ color: GREEN }} /></Box>;
 
   return <Box sx={{ bgcolor: BACKGROUND, display: "flex", flex: 1, flexDirection: "column" }}>
     <AdminHeader loggingOut={false} onLogout={() => leaveGuard.guard(signOut)} />
     <Box component="main" data-testid="editor" sx={{ flex: 1, maxWidth: 1315, mx: "auto", px: { xs: 2, md: 3 }, py: { xs: 4, sm: 6 }, width: "100%" }}>
-      <Box sx={{ mb: { xs: 3, sm: 5 }, textAlign: "center" }}><Typography component="h1" sx={{ color: GREEN, fontSize: { xs: 28, sm: 40 }, fontWeight: 700, letterSpacing: "-0.03em" }}>{currentId ? (definition.title || "Editar formulário") : "Novo Formulário"}</Typography><Typography sx={{ color: TEXT, fontSize: 13, mt: 1 }}>Crie novas ferramentas de avaliação.</Typography><Box data-testid="stepper" sx={{ alignItems: "center", display: "flex", justifyContent: "center", mx: "auto", mt: 3, maxWidth: { xs: "100%", sm: 447 }, width: "100%" }}>{stepsComplete.map((complete, index) => <Box key={index} sx={{ alignItems: "center", display: "flex", flex: { xs: 1, sm: "0 0 auto" }, minWidth: 0 }}><Box sx={{ alignItems: "center", bgcolor: complete ? GREEN : BACKGROUND, border: `1px solid #47878E`, borderRadius: "50%", color: complete ? "#fff" : "#242E39", display: "flex", flexShrink: 0, fontSize: { xs: 16, sm: 22.69 }, fontWeight: 600, height: { xs: 36, sm: 55.85 }, justifyContent: "center", width: { xs: 36, sm: 55.85 } }}>{complete ? <CheckRoundedIcon sx={{ fontSize: { xs: 21, sm: 30 } }} /> : `0${index + 1}`}</Box>{index < 2 && <Box sx={{ bgcolor: "#47878E", flex: { xs: 1, sm: "0 0 139.63px" }, height: { xs: 2, sm: 3.491 }, minWidth: 0 }} />}</Box>)}</Box></Box>
+      <Box sx={{ mb: { xs: 3, sm: 5 }, textAlign: "center" }}>
+        <Typography component="h1" sx={{ color: GREEN, fontSize: { xs: 28, sm: 40 }, fontWeight: 700, overflowWrap: "anywhere" }}>
+          {currentId ? (definition.title || "Editar formulário") : "Novo Formulário"}
+        </Typography>
+        <FormWizardProgress step={step} completed={stepsComplete} />
+      </Box>
       {error && <Alert onClose={() => setError("")} severity="error" sx={{ mb: 2 }}>{error}</Alert>}{success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}{readOnly && <Alert action={<Button color="inherit" disabled={busy} onClick={() => void duplicate()} size="small" startIcon={<ContentCopyRoundedIcon />} sx={{ textTransform: "none", whiteSpace: "nowrap" }}>Duplicar formulário</Button>} severity="info" sx={{ mb: 3 }}>Este formulário está publicado e somente leitura. Para editar, despublique-o na lista de formulários. Se preferir, duplique-o: a cópia poderá ser editada e publicada.</Alert>}
-      <Box component="fieldset" disabled={busy} onDragStart={(event) => { if (busy) event.preventDefault(); }} sx={{ border: 0, m: 0, minWidth: 0, p: 0 }}>
+      <Box
+        component="fieldset"
+        disabled={busy}
+        onDragStart={(event) => { if (busy) event.preventDefault(); }}
+        ref={stepContent}
+        tabIndex={-1}
+        sx={{ border: 0, m: 0, minWidth: 0, p: 0, scrollMarginTop: 80 }}
+      >
+      {step === 0 && (
       <Card sx={{ border: 0, borderRadius: "8px", boxShadow: "0 2px 14px rgba(1, 93, 103, 0.05)", mb: 3 }}>
         <Box sx={{ px: { xs: 2, sm: 3.5 }, pt: { xs: 2.5, sm: 3.5 } }}><Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 19, sm: 22 }, fontWeight: 700 }}>01 - Dados do Formulário</Typography></Box>
-        <CardContent sx={{ p: { xs: 2, sm: 3.5 }, pt: { xs: 2.5, sm: 3 } }}><Box sx={{ display: "grid", gap: { xs: 3, md: 5 }, gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 340px" } }}><Stack spacing={{ xs: 2.25, sm: 2.75 }}><Input disabled={readOnly} externalLabel fieldHeight={71} label="Nome do Formulário" maxLength={TEXT_LIMITS.title} onChange={(value) => updateDefinition({ title: value })} required value={definition.title} /><Input disabled={readOnly} externalLabel label="Descrição" maxLength={TEXT_LIMITS.description} multiline multilineHeight={125} onChange={(value) => updateDefinition({ description: value })} value={definition.description} /><Box><Typography sx={{ color: TEXT, fontSize: 15, fontWeight: 700, mb: 1.25 }}>Autores do Formulário</Typography>{definition.authors.map((author, index) => <Box key={author.id} sx={{ alignItems: "start", display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr", sm: "auto 1fr 1fr auto" }, mb: 1.5 }}><Box sx={{ alignItems: "center", display: "flex", flexDirection: "column", gap: 0.25, mt: { xs: 0, sm: 2.5 } }}><Tooltip title={readOnly ? "" : author.imageDataUrl ? "Trocar foto" : "Adicionar foto"}><span><IconButton aria-label={`Foto do autor ${index + 1}`} component="label" disabled={readOnly} sx={{ p: 0 }}><Avatar alt={author.name} src={author.imageDataUrl ?? undefined} sx={{ bgcolor: "#E7F0F0", color: GREEN, height: 52, width: 52 }}><PhotoCameraOutlinedIcon /></Avatar><input accept="image/*" hidden onChange={(event) => handleAuthorPhoto(author.id, event)} type="file" /></IconButton></span></Tooltip>{author.imageDataUrl && !readOnly && <Button onClick={() => setAuthorPhoto(author.id, null)} size="small" sx={{ color: TEXT, fontSize: 10, minWidth: 0, p: 0, textTransform: "none" }}>Remover</Button>}</Box><Input disabled={readOnly} externalLabel fieldHeight={71} label="Nome do Autor" maxLength={TEXT_LIMITS.authorName} onChange={(value) => updateDefinition({ authors: definition.authors.map((item) => item.id === author.id ? { ...item, name: cleanAuthorName(value) } : item) })} value={author.name} /><Input disabled={readOnly} externalLabel fieldHeight={71} label="Instituição" maxLength={TEXT_LIMITS.institution} onChange={(value) => updateDefinition({ authors: definition.authors.map((item) => item.id === author.id ? { ...item, institution: value } : item) })} value={author.institution} /><IconButton aria-label={`Remover autor ${index + 1}`} disabled={readOnly || definition.authors.length === 1} onClick={() => updateDefinition({ authors: definition.authors.filter((item) => item.id !== author.id) })} sx={{ justifySelf: { xs: "start", sm: "auto" }, mt: { xs: 0, sm: 3 } }}><RemoveCircleOutlineRoundedIcon /></IconButton></Box>)}<Button disabled={readOnly} onClick={() => updateDefinition({ authors: [...definition.authors, { id: id("author"), name: "", institution: "" }] })} startIcon={<AddRoundedIcon />} sx={{ color: GREEN, textTransform: "none" }}>Adicionar autor</Button></Box><Box sx={{ alignItems: { xs: "stretch", sm: "center" }, display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 2 }}><Button component="label" disabled={readOnly} startIcon={<ImageOutlinedIcon />} sx={{ bgcolor: GREEN, color: "#fff", textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}>Adicionar imagem<input accept="image/*" hidden onChange={handleImage} type="file" /></Button>{definition.imageDataUrl && <Box component="img" alt="Pré-visualização da imagem do formulário" src={definition.imageDataUrl} sx={{ borderRadius: 2, height: 82, objectFit: "cover", width: 140 }} />}</Box></Stack><Box sx={{ alignItems: "center", bgcolor: "#E7F0F0", borderRadius: 2, display: "flex", minHeight: { xs: 180, md: 270 }, overflow: "hidden", position: "relative" }}>{definition.imageDataUrl ? <Box component="img" alt="Pré-visualização da imagem do formulário" src={definition.imageDataUrl} sx={{ height: "100%", objectFit: "cover", position: "absolute", width: "100%" }} /> : <Box component="img" alt="Imagem demonstrativa" src="/Rounded-Rectangle.svg" sx={{ height: "100%", objectFit: "cover", opacity: .85, width: "100%" }} />}</Box></Box></CardContent>
+        <CardContent sx={{ p: { xs: 2, sm: 3.5 }, pt: { xs: 2.5, sm: 3 } }}>
+          <Stack spacing={{ xs: 2.25, sm: 2.75 }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: definition.imageDataUrl ? "minmax(0, 1.65fr) minmax(0, 1fr)" : "minmax(0, 1fr)" }, gap: { xs: 2.25, md: 3.5 }, alignItems: "start" }}>
+              <Stack spacing={{ xs: 2.25, sm: 2.75 }}>
+                <Input
+                  disabled={readOnly}
+                  externalLabel
+                  fieldHeight={71}
+                  label="Nome do Formulário"
+                  errorMessage={stepsComplete[0] ? undefined : "Informe o nome do formulário."}
+                  maxLength={TEXT_LIMITS.title}
+                  onChange={(value) => updateDefinition({ title: value })}
+                  required
+                  value={definition.title}
+                />
+                <Input
+                  disabled={readOnly}
+                  externalLabel
+                  label="Descrição"
+                  maxLength={TEXT_LIMITS.description}
+                  multiline
+                  multilineHeight={125}
+                  onChange={(value) => updateDefinition({ description: value })}
+                  value={definition.description}
+                />
+                <Stack spacing={1}>
+                  <Typography id={imageGuidanceId} sx={{ color: TEXT, fontSize: 13 }}>
+                    Prefira uma imagem de 1200 × 1000 px com o assunto centralizado. Limite de 2 MB.
+                  </Typography>
+                  <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: { xs: 1.5, sm: 2 } }}>
+                    <Button
+                      aria-describedby={imageGuidanceId}
+                      component="label"
+                      disabled={readOnly}
+                      startIcon={<ImageOutlinedIcon />}
+                      sx={{ bgcolor: GREEN, color: "#fff", textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}
+                    >
+                      Adicionar imagem
+                      <input accept="image/*" hidden onChange={handleImage} type="file" />
+                    </Button>
+                    {definition.imageDataUrl && (
+                      <Box
+                        component="img"
+                        alt="Pré-visualização da imagem do formulário"
+                        src={definition.imageDataUrl}
+                        sx={{ borderRadius: 2, height: { xs: 56, sm: 82 }, objectFit: "cover", width: { xs: 72, sm: 140 } }}
+                      />
+                    )}
+                  </Box>
+                </Stack>
+              </Stack>
+              {definition.imageDataUrl && (
+                <FormPagePreview title={definition.title} description={definition.description} image={definition.imageDataUrl} />
+              )}
+            </Box>
+            <Box><Typography sx={{ color: TEXT, fontSize: 15, fontWeight: 700, mb: 1.25 }}>Autores do Formulário</Typography>{definition.authors.map((author, index) => <Box key={author.id} sx={{ alignItems: "start", display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr", sm: "auto 1fr 1fr auto" }, mb: 1.5 }}><Box sx={{ alignItems: "center", display: "flex", flexDirection: "column", gap: 0.25, mt: { xs: 0, sm: 2.5 } }}><Tooltip title={readOnly ? "" : author.imageDataUrl ? "Trocar foto" : "Adicionar foto"}><span><IconButton aria-label={`Foto do autor ${index + 1}`} component="label" disabled={readOnly} sx={{ p: 0 }}><Avatar alt={author.name} src={author.imageDataUrl ?? undefined} sx={{ bgcolor: "#E7F0F0", color: GREEN, height: 52, width: 52 }}><PhotoCameraOutlinedIcon /></Avatar><input accept="image/*" hidden onChange={(event) => handleAuthorPhoto(author.id, event)} type="file" /></IconButton></span></Tooltip>{author.imageDataUrl && !readOnly && <Button onClick={() => setAuthorPhoto(author.id, null)} size="small" sx={{ color: TEXT, fontSize: 10, minWidth: 0, p: 0, textTransform: "none" }}>Remover</Button>}</Box><Input disabled={readOnly} externalLabel fieldHeight={71} label="Nome do Autor" maxLength={TEXT_LIMITS.authorName} onChange={(value) => updateDefinition({ authors: definition.authors.map((item) => item.id === author.id ? { ...item, name: cleanAuthorName(value) } : item) })} value={author.name} /><Input disabled={readOnly} externalLabel fieldHeight={71} label="Instituição" maxLength={TEXT_LIMITS.institution} onChange={(value) => updateDefinition({ authors: definition.authors.map((item) => item.id === author.id ? { ...item, institution: value } : item) })} value={author.institution} /><IconButton aria-label={`Remover autor ${index + 1}`} disabled={readOnly || definition.authors.length === 1} onClick={() => updateDefinition({ authors: definition.authors.filter((item) => item.id !== author.id) })} sx={{ justifySelf: { xs: "start", sm: "auto" }, mt: { xs: 0, sm: 3 } }}><RemoveCircleOutlineRoundedIcon /></IconButton></Box>)}<Button disabled={readOnly} onClick={() => updateDefinition({ authors: [...definition.authors, { id: id("author"), name: "", institution: "" }] })} startIcon={<AddRoundedIcon />} sx={{ color: GREEN, textTransform: "none" }}>Adicionar autor</Button></Box>
+          </Stack>
+        </CardContent>
       </Card>
-
+      )}
+      {step === 1 && (
+        <FormDomainsStep
+          domains={dimensions}
+          readOnly={readOnly}
+          legacyQuestionCount={hasLegacyContent ? definition.questions.length : null}
+          legacyDomainName={legacyDomainName}
+          onLegacyNameChange={setLegacyDomainName}
+          onAdd={addDomain}
+          onRename={renameDomain}
+          onRemove={removeDomain}
+          onMove={moveDomain}
+        />
+      )}
+      {step === 2 && (
       <Card data-testid="questions-step" sx={{ border: 0, borderRadius: "8px", boxShadow: "0 2px 14px rgba(1, 93, 103, 0.05)", mb: 3, overflow: "hidden" }}>
-        <Box sx={{ alignItems: { xs: "flex-start", sm: "center" }, borderBottom: `1px solid ${BORDER}`, display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 2, justifyContent: "space-between", px: { xs: 2, sm: 3.5 }, py: 2.5 }}>
-          <Box><Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 18, sm: 22 }, fontWeight: 700 }}>02 - Perguntas do Questionário</Typography><Typography sx={{ color: TEXT, fontSize: 12, mt: 0.5 }}>Crie e organize as perguntas do questionário.</Typography></Box>
-          <Button data-testid="add-question" disabled={readOnly} onClick={() => setTypeDialog(true)} startIcon={<AddRoundedIcon />} sx={{ bgcolor: GREEN, color: "#fff", flexShrink: 0, px: 2.25, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}>Adicionar pergunta</Button>
+        <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: { md: "center" }, justifyContent: "space-between", borderBottom: `1px solid ${BORDER}`, gap: 2, px: { xs: 2, sm: 3.5 }, py: 2.5 }}>
+          <Box>
+            <Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 18, sm: 22 }, fontWeight: 700 }}>03 — Perguntas por domínio</Typography>
+            <Typography sx={{ color: TEXT, fontSize: 13, mt: 0.5 }}>Preencha as perguntas de cada domínio para avançar.</Typography>
+          </Box>
+          {domainSelect}
+          <Button data-testid="add-question" disabled={readOnly || !activeScope} onClick={() => setTypeDialog(true)} startIcon={<AddRoundedIcon />} sx={{ bgcolor: GREEN, color: "#fff", flexShrink: 0, px: 2.25, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}>Adicionar pergunta</Button>
         </Box>
-        <Box sx={{ p: { xs: 2, sm: 3.5 } }}><Stack spacing={2}>{definition.questions.map((question, questionIndex) => <Card data-testid="question-card" draggable={!readOnly} key={question.id} onDragOver={(event) => event.preventDefault()} onDragStart={() => setDraggedQuestion(question.id)} onDrop={() => { if (draggedQuestion) moveQuestion(draggedQuestion, question.id); setDraggedQuestion(null); }} sx={{ border: `1px solid ${BORDER}`, borderRadius: "7px", boxShadow: "none", minWidth: 0 }}><CardContent sx={{ minWidth: 0, p: { xs: 2, sm: 3 }, "&:last-child": { pb: { xs: 2, sm: 3 } } }}><Box sx={{ alignItems: "center", display: "grid", gap: 1.25, gridTemplateColumns: { xs: "auto auto minmax(0, 1fr) auto", sm: "auto auto minmax(0, 1fr) auto" }, mb: 2.5 }}><DragIndicatorRoundedIcon aria-label="Arraste para reordenar" sx={{ color: GREEN, cursor: readOnly ? "default" : "grab" }} /><Typography sx={{ color: GREEN, fontWeight: 700 }}>{questionIndex + 1}.</Typography><Box sx={{ minWidth: 0 }}><Input disabled={readOnly} label="Pergunta" maxLength={TEXT_LIMITS.question} onChange={(value) => updateQuestion(question.id, { prompt: value })} value={question.prompt} /><Typography sx={{ color: TEXT, fontSize: 11, mt: 0.5 }}>Tipo: {question.type === "likert" ? "Escala Likert" : "Duas opções"}</Typography></Box><Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 0.25, justifyContent: "flex-end", minWidth: 0 }}><Button aria-label={`Mover pergunta ${questionIndex + 1} para cima`} disabled={readOnly || questionIndex === 0} onClick={() => moveQuestion(question.id, definition.questions[questionIndex - 1].id)} size="small" sx={{ color: GREEN, minWidth: 28, p: 0 }}>↑</Button><Button aria-label={`Mover pergunta ${questionIndex + 1} para baixo`} disabled={readOnly || questionIndex === definition.questions.length - 1} onClick={() => moveQuestion(question.id, definition.questions[questionIndex + 1].id)} size="small" sx={{ color: GREEN, minWidth: 28, p: 0 }}>↓</Button><IconButton aria-label={`Excluir pergunta ${questionIndex + 1}`} disabled={readOnly} onClick={() => removeQuestion(question.id)} size="small"><DeleteOutlineRoundedIcon /></IconButton></Box></Box><Box sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 120px 40px" }, mb: 1 }}><Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Alternativas</Typography><Typography sx={{ color: TEXT, display: { xs: "none", md: "block" }, fontSize: 12, fontWeight: 700 }}>Pontuação</Typography><Box /></Box><Stack spacing={1}>{question.alternatives.map((alternative) => <Box key={alternative.id} sx={{ alignItems: { xs: "stretch", md: "center" }, display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 120px 40px" } }}><Input disabled={readOnly} label="Texto da alternativa" maxLength={TEXT_LIMITS.alternative} onChange={(value) => updateAlternative(question.id, alternative.id, { label: value })} value={alternative.label} /><TextField disabled={readOnly} fullWidth label="Pontuação" onChange={(event) => updateAlternative(question.id, alternative.id, { score: numberOrNull(event.target.value) })} size="small" type="number" value={alternative.score ?? ""} sx={{ "& .MuiOutlinedInput-root": { bgcolor: "#fff" }, "& input": { minWidth: 0 } }} /><IconButton aria-label="Excluir alternativa" disabled={readOnly || question.alternatives.length <= (question.type === "likert" ? 3 : 2)} onClick={() => updateQuestion(question.id, { alternatives: question.alternatives.filter((item) => item.id !== alternative.id) })} sx={{ alignSelf: { xs: "flex-start", md: "center" }, color: TEXT, justifySelf: { xs: "flex-end", md: "center" } }}><DeleteOutlineRoundedIcon /></IconButton></Box>)}</Stack><Button disabled={readOnly} onClick={() => updateQuestion(question.id, { alternatives: [...question.alternatives, emptyAlternative()] })} startIcon={<AddRoundedIcon />} sx={{ color: GREEN, mt: 1.5, px: 0, textTransform: "none" }}>Adicionar alternativa</Button></CardContent></Card>)}</Stack></Box>
-      </Card>
-
-      <Card sx={{ border: 0, borderRadius: "8px", boxShadow: "0 2px 14px rgba(1, 93, 103, 0.05)", mb: 3 }}>
-        <Box sx={{ alignItems: { xs: "flex-start", sm: "center" }, borderBottom: `1px solid ${BORDER}`, display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 2, justifyContent: "space-between", px: { xs: 2, sm: 3.5 }, py: 2.5 }}>
-          <Box><Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 18, sm: 22 }, fontWeight: 700 }}>03 - Faixa de Resultados</Typography><Typography sx={{ color: TEXT, fontSize: 12, mt: 0.5 }}>Defina os intervalos e a classificação exibida ao final do formulário.</Typography></Box>
-          <Button disabled={readOnly} onClick={() => updateDefinition({ resultBands: [...definition.resultBands, { id: id("band"), minScore: null, maxScore: null, risk: "", description: "" }] })} startIcon={<AddRoundedIcon />} sx={{ bgcolor: GREEN, color: "#fff", flexShrink: 0, px: 2.25, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}>Adicionar faixa</Button>
+        <Box sx={{ p: { xs: 2, sm: 3.5 } }}>
+          {!readOnly && questions.length === 0 && (
+            <Typography sx={{ color: "error.main", fontSize: 13 }}>Adicione pelo menos uma pergunta neste domínio.</Typography>
+          )}
+          <Stack spacing={2}>
+            {questions.map((question, questionIndex) => (
+              <Card
+                data-testid="question-card"
+                draggable={!readOnly}
+                key={question.id}
+                onDragOver={(event) => event.preventDefault()}
+                onDragStart={() => setDraggedQuestion(question.id)}
+                onDrop={() => { if (draggedQuestion) moveQuestion(draggedQuestion, question.id); setDraggedQuestion(null); }}
+                sx={{ border: `1px solid ${BORDER}`, borderRadius: "7px", boxShadow: "none", minWidth: 0 }}
+              >
+                <CardContent sx={{ minWidth: 0, p: { xs: 2, sm: 3 }, "&:last-child": { pb: { xs: 2, sm: 3 } } }}>
+                  <Box sx={{ alignItems: "center", display: "grid", gap: 1.25, gridTemplateColumns: "auto auto minmax(0, 1fr) auto", mb: 2.5 }}>
+                    <DragIndicatorRoundedIcon aria-label="Arraste para reordenar" sx={{ color: GREEN, cursor: readOnly ? "default" : "grab" }} />
+                    <Typography sx={{ color: GREEN, fontWeight: 700 }}>{questionIndex + 1}.</Typography>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Input
+                        disabled={readOnly}
+                        label="Pergunta"
+                        maxLength={TEXT_LIMITS.question}
+                        errorMessage={question.prompt.trim() ? undefined : "Informe o enunciado da pergunta."}
+                        onChange={(value) => updateQuestion(question.id, { prompt: value })}
+                        value={question.prompt}
+                      />
+                      <Typography sx={{ color: TEXT, fontSize: 11, mt: 0.5 }}>Tipo: {question.type === "likert" ? "Escala Likert" : "Duas opções"}</Typography>
+                    </Box>
+                    <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 0.25, justifyContent: "flex-end", minWidth: 0 }}>
+                      <Button aria-label={`Mover pergunta ${questionIndex + 1} para cima`} disabled={readOnly || questionIndex === 0} onClick={() => moveQuestion(question.id, questions[questionIndex - 1].id)} size="small" sx={{ color: GREEN, minWidth: 28, p: 0 }}>↑</Button>
+                      <Button aria-label={`Mover pergunta ${questionIndex + 1} para baixo`} disabled={readOnly || questionIndex === questions.length - 1} onClick={() => moveQuestion(question.id, questions[questionIndex + 1].id)} size="small" sx={{ color: GREEN, minWidth: 28, p: 0 }}>↓</Button>
+                      <IconButton aria-label={`Excluir pergunta ${questionIndex + 1}`} disabled={readOnly} onClick={() => removeQuestion(question.id)} size="small"><DeleteOutlineRoundedIcon /></IconButton>
+                    </Box>
+                  </Box>
+                  <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 120px 40px" }, mb: 1 }}>
+                    <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Alternativas</Typography>
+                    <Typography sx={{ color: TEXT, display: { xs: "none", md: "block" }, fontSize: 12, fontWeight: 700 }}>Pontuação</Typography>
+                  </Box>
+                  <Stack spacing={1}>
+                    {question.alternatives.map((alternative) => {
+                      const missingScore = !readOnly && (alternative.score === null || !Number.isFinite(alternative.score));
+                      return (
+                        <Box key={alternative.id} sx={{ alignItems: "start", display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) 120px 40px" } }}>
+                          <Input
+                            disabled={readOnly}
+                            label="Texto da alternativa"
+                            maxLength={TEXT_LIMITS.alternative}
+                            errorMessage={alternative.label.trim() ? undefined : "Informe o texto da alternativa."}
+                            onChange={(value) => updateAlternative(question.id, alternative.id, { label: value })}
+                            value={alternative.label}
+                          />
+                          <TextField
+                            disabled={readOnly}
+                            error={missingScore}
+                            fullWidth
+                            helperText={missingScore ? "Informe a pontuação." : undefined}
+                            label="Pontuação"
+                            onChange={(event) => updateAlternative(question.id, alternative.id, { score: numberOrNull(event.target.value) })}
+                            size="small"
+                            type="number"
+                            value={alternative.score ?? ""}
+                            sx={{ "& .MuiOutlinedInput-root": { bgcolor: "#fff" }, "& input": { minWidth: 0 } }}
+                          />
+                          <IconButton aria-label="Excluir alternativa" disabled={readOnly || question.alternatives.length <= (question.type === "likert" ? 3 : 2)} onClick={() => updateQuestion(question.id, { alternatives: question.alternatives.filter((item) => item.id !== alternative.id) })} sx={{ color: TEXT, justifySelf: { xs: "flex-end", md: "center" } }}><DeleteOutlineRoundedIcon /></IconButton>
+                        </Box>
+                      );
+                    })}
+                  </Stack>
+                  <Button disabled={readOnly} onClick={() => updateQuestion(question.id, { alternatives: [...question.alternatives, emptyAlternative()] })} startIcon={<AddRoundedIcon />} sx={{ color: GREEN, mt: 1.5, px: 0, textTransform: "none" }}>Adicionar alternativa</Button>
+                </CardContent>
+              </Card>
+            ))}
+          </Stack>
         </Box>
-        <Box sx={{ p: { xs: 2, sm: 3.5 } }}><Typography sx={{ color: TEXT, fontSize: 12, mb: 2 }}>As faixas usam percentual da pontuação (0 a 100%), não a pontuação bruta — o sistema normaliza automaticamente a soma das respostas para essa escala.</Typography><Box sx={{ display: { xs: "none", md: "grid" }, gap: 1.5, gridTemplateColumns: "minmax(190px, 1fr) minmax(160px, .8fr) minmax(260px, 1.5fr) 48px", mb: 1, px: 1.5 }}><Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Faixa (%)</Typography><Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Resultado</Typography><Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Descrição</Typography><Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Ações</Typography></Box><Stack spacing={1.5}>{definition.resultBands.map((band, index) => <Box data-testid="result-band" key={band.id} sx={{ border: `1px solid ${BORDER}`, borderRadius: "6px", display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "minmax(190px, 1fr) minmax(160px, .8fr) minmax(260px, 1.5fr) 48px" }, p: { xs: 1.5, sm: 2 } }}><Box sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr 1fr", md: "1fr 1fr" } }}><TextField disabled={readOnly} inputProps={{ min: 0, max: 100 }} label="De (%)" onChange={(event) => updateDefinition({ resultBands: definition.resultBands.map((item) => item.id === band.id ? { ...item, minScore: numberOrNull(event.target.value) } : item) })} size="small" type="number" value={band.minScore ?? ""} /><TextField disabled={readOnly} inputProps={{ min: 0, max: 100 }} label="Até (%)" onChange={(event) => updateDefinition({ resultBands: definition.resultBands.map((item) => item.id === band.id ? { ...item, maxScore: numberOrNull(event.target.value) } : item) })} size="small" type="number" value={band.maxScore ?? ""} /></Box><Input disabled={readOnly} label="Resultado/Risco" maxLength={TEXT_LIMITS.risk} onChange={(value) => updateDefinition({ resultBands: definition.resultBands.map((item) => item.id === band.id ? { ...item, risk: value } : item) })} value={band.risk} /><Input disabled={readOnly} label="Descrição (opcional)" maxLength={TEXT_LIMITS.bandDescription} multiline onChange={(value) => updateDefinition({ resultBands: definition.resultBands.map((item) => item.id === band.id ? { ...item, description: value } : item) })} value={band.description} /><IconButton aria-label={`Excluir faixa ${index + 1}`} disabled={readOnly} onClick={() => updateDefinition({ resultBands: definition.resultBands.filter((item) => item.id !== band.id) })} sx={{ alignSelf: { xs: "flex-start", md: "center" }, color: TEXT, justifySelf: { xs: "flex-end", md: "center" } }}><DeleteOutlineRoundedIcon /></IconButton></Box>)}</Stack><Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "flex-start", mt: 2 }}><Button disabled={readOnly} onClick={() => updateDefinition({ resultBands: standardResultBands() })} sx={{ border: `1px solid ${GREEN}`, color: GREEN, textTransform: "none" }}>Preencher faixas padrão (Baixo/Médio/Alto)</Button></Box></Box>
       </Card>
-
+      )}
+      {step === LAST_STEP && (
+      <Card data-testid="results-step" sx={{ border: 0, borderRadius: "8px", boxShadow: "0 2px 14px rgba(1, 93, 103, 0.05)", mb: 3 }}>
+        <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: { md: "center" }, justifyContent: "space-between", borderBottom: `1px solid ${BORDER}`, gap: 2, px: { xs: 2, sm: 3.5 }, py: 2.5 }}>
+          <Box>
+            <Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 18, sm: 22 }, fontWeight: 700 }}>04 — Resultados por domínio</Typography>
+            <Typography sx={{ color: TEXT, fontSize: 13, mt: 0.5 }}>Configure as faixas que serão exibidas ao finalizar a avaliação.</Typography>
+          </Box>
+          {domainSelect}
+          <Button
+            data-testid="add-band"
+            disabled={readOnly || !activeScope}
+            onClick={() => updateScope((scope) => ({ resultBands: [...scope.resultBands, { id: id("band"), minScore: null, maxScore: null, risk: "", description: "" }] }))}
+            startIcon={<AddRoundedIcon />}
+            sx={{ bgcolor: GREEN, color: "#fff", flexShrink: 0, px: 2.25, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}
+          >
+            Adicionar faixa
+          </Button>
+        </Box>
+        <Box sx={{ p: { xs: 2, sm: 3.5 } }}>
+          <Typography sx={{ color: TEXT, fontSize: 12, mb: 2 }}>As faixas usam a escala de 0 a 100%. O sistema normaliza a pontuação de cada domínio para essa escala.</Typography>
+          {!readOnly && resultBands.length === 0 && (
+            <Typography sx={{ color: "error.main", fontSize: 13 }}>Adicione pelo menos uma faixa neste domínio.</Typography>
+          )}
+          {showCoverageError && (
+            <Typography sx={{ color: "error.main", fontSize: 13, mb: 2 }}>As faixas devem cobrir de 0 a 100%, sem lacunas ou sobreposições.</Typography>
+          )}
+          {resultBands.length > 0 && (
+            <Box sx={{ display: { xs: "none", md: "grid" }, gap: 1.5, gridTemplateColumns: "minmax(190px, 1fr) minmax(160px, .8fr) minmax(260px, 1.5fr) 48px", mb: 1, px: 1.5 }}>
+              <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Faixa (%)</Typography>
+              <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Resultado</Typography>
+              <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Descrição</Typography>
+              <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Ações</Typography>
+            </Box>
+          )}
+          <Stack spacing={1.5}>
+            {resultBands.map((band, index) => {
+              const errors = readOnly ? undefined : bandFieldErrors(band);
+              return (
+                <Box data-testid="result-band" key={band.id} sx={{ border: `1px solid ${BORDER}`, borderRadius: "6px", display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "minmax(190px, 1fr) minmax(160px, .8fr) minmax(260px, 1.5fr) 48px" }, p: { xs: 1.5, sm: 2 } }}>
+                  <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+                    <TextField
+                      disabled={readOnly}
+                      error={Boolean(errors?.min)}
+                      helperText={errors?.min}
+                      slotProps={{ htmlInput: { min: 0, max: 100 } }}
+                      label="De (%)"
+                      onChange={(event) => updateBand(band.id, { minScore: numberOrNull(event.target.value) })}
+                      size="small"
+                      type="number"
+                      value={band.minScore ?? ""}
+                    />
+                    <TextField
+                      disabled={readOnly}
+                      error={Boolean(errors?.max)}
+                      helperText={errors?.max}
+                      slotProps={{ htmlInput: { min: 0, max: 100 } }}
+                      label="Até (%)"
+                      onChange={(event) => updateBand(band.id, { maxScore: numberOrNull(event.target.value) })}
+                      size="small"
+                      type="number"
+                      value={band.maxScore ?? ""}
+                    />
+                  </Box>
+                  <Input disabled={readOnly} label="Resultado/Risco" maxLength={TEXT_LIMITS.risk} errorMessage={errors?.risk} onChange={(value) => updateBand(band.id, { risk: value })} value={band.risk} />
+                  <Input disabled={readOnly} label="Descrição (opcional)" maxLength={TEXT_LIMITS.bandDescription} multiline onChange={(value) => updateBand(band.id, { description: value })} value={band.description} />
+                  <IconButton aria-label={`Excluir faixa ${index + 1}`} disabled={readOnly} onClick={() => updateScope((scope) => ({ resultBands: scope.resultBands.filter((item) => item.id !== band.id) }))} sx={{ alignSelf: { xs: "flex-start", md: "center" }, color: TEXT, justifySelf: { xs: "flex-start", md: "center" } }}><DeleteOutlineRoundedIcon /></IconButton>
+                </Box>
+              );
+            })}
+          </Stack>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "flex-start", mt: 2 }}>
+            <Button disabled={readOnly || !activeScope} onClick={() => updateScope(() => ({ resultBands: standardResultBands() }))} sx={{ border: `1px solid ${GREEN}`, color: GREEN, textTransform: "none" }}>Preencher faixas padrão (Baixo/Médio/Alto)</Button>
+          </Box>
+        </Box>
+      </Card>
+      )}
       </Box>
-      <Box sx={{ alignItems: { xs: "stretch", sm: "center" }, display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "flex-end", pb: 3, pt: 1 }}><Button data-testid="back-form" onClick={() => leaveGuard.guard(() => router.push("/admin/formularios"))} sx={{ border: `1px solid ${GREEN}`, color: GREEN, minWidth: 112, textTransform: "none" }}>Voltar</Button><Button data-testid="save-form" disabled={busy || readOnly || !definition.title.trim()} onClick={() => void persist()} sx={{ bgcolor: GREEN, color: "#fff", minWidth: 160, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}>{busy ? "Salvando..." : "Salvar alterações"}</Button><Tooltip title={readOnly || canPublish ? "" : `Para publicar, complete: ${missingSteps.join("; ")}.`}><span><Button data-testid="publish-form" disabled={busy || readOnly || !canPublish} onClick={() => void persist("published")} sx={{ bgcolor: GREEN, color: "#fff", minWidth: 170, textTransform: "none", "&:hover": { bgcolor: "#014b53" }, "&.Mui-disabled": { bgcolor: "#B9C9CA", color: "#fff" } }}>{busy ? "Publicando..." : "Publicar Formulário"}</Button></span></Tooltip></Box>
+      {showProgressHint && (
+        <Typography id={progressHintId} sx={{ color: "error.main", fontSize: 13, mb: 1, overflowWrap: "anywhere", textAlign: { sm: "right" } }}>
+          {step === LAST_STEP ? "Complete as faixas de resultado para publicar." : "Resolva as pendências para avançar."}
+          {step >= 2 && otherPendingScopes.length > 0 && ` Pendências em ${otherPendingScopes.map((scope) => scope.name).join(", ")}.`}
+        </Typography>
+      )}
+      <Box sx={{ alignItems: "flex-start", display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 2, pb: 3, pt: 1 }}>
+        {step === LAST_STEP && (
+          <Button
+            disabled={busy}
+            onClick={returnToForms}
+            sx={{ alignSelf: "flex-start", border: `1px solid ${GREEN}`, color: GREEN, flexShrink: 0, textTransform: "none" }}
+          >
+            Voltar para Meus Formulários
+          </Button>
+        )}
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "flex-end", ml: "auto" }}>
+          <Button
+            data-testid="back-form"
+            disabled={busy}
+            onClick={step === 0 ? returnToForms : () => changeStep(step - 1)}
+            sx={{ border: `1px solid ${GREEN}`, color: GREEN, minWidth: 112, textTransform: "none" }}
+          >
+            {step === 0 ? "Voltar" : "Etapa Anterior"}
+          </Button>
+          {step < LAST_STEP ? (
+            <Button
+              aria-describedby={showProgressHint ? progressHintId : undefined}
+              data-testid="next-step"
+              disabled={busy || (!readOnly && !stepsComplete[step])}
+              onClick={() => step === 1 ? goToQuestions() : changeStep(step + 1)}
+              sx={{ bgcolor: GREEN, color: "#fff", minWidth: 160, textTransform: "none", "&:hover": { bgcolor: "#014b53" }, "&.Mui-disabled": { bgcolor: "#B9C9CA", color: "#fff" } }}
+            >
+              Próxima Etapa
+            </Button>
+          ) : (
+            <>
+              <Button data-testid="save-form" disabled={busy || readOnly || !definition.title.trim() || incompleteDomain} onClick={() => void persist()} sx={{ bgcolor: GREEN, color: "#fff", minWidth: 160, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}>
+                {busy ? "Salvando..." : "Salvar alterações"}
+              </Button>
+              <Button aria-describedby={showProgressHint ? progressHintId : undefined} data-testid="publish-form" disabled={busy || readOnly || !canPublish} onClick={() => void persist("published")} sx={{ bgcolor: GREEN, color: "#fff", minWidth: 170, textTransform: "none", "&:hover": { bgcolor: "#014b53" }, "&.Mui-disabled": { bgcolor: "#B9C9CA", color: "#fff" } }}>
+                Publicar formulário
+              </Button>
+            </>
+          )}
+        </Box>
+      </Box>
     </Box>
     <Dialog data-testid="question-type-dialog" onClose={() => setTypeDialog(false)} open={typeDialog} slotProps={{ paper: { sx: { borderRadius: "9px", maxWidth: 440, p: { xs: 3, sm: 4 }, position: "relative", width: "100%" } } }}>
       <IconButton aria-label="Fechar" onClick={() => setTypeDialog(false)} sx={{ position: "absolute", right: 16, top: 16 }}>
@@ -314,7 +822,7 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
           <Box
             component="button"
             key={option.type}
-            onClick={() => { updateDefinition({ questions: [...definition.questions, emptyQuestion(option.type)] }); setTypeDialog(false); }}
+            onClick={() => { updateScope((scope) => ({ questions: [...scope.questions, emptyQuestion(option.type)] })); setTypeDialog(false); }}
             sx={{ alignItems: "center", background: "none", border: `1px solid ${BORDER}`, borderRadius: "6px", cursor: "pointer", display: "flex", justifyContent: "space-between", p: 2, textAlign: "left", width: "100%", "&:hover": { borderColor: GREEN } }}
           >
             <Box>
@@ -326,9 +834,9 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
         ))}
       </Stack>
     </Dialog>
-    <Dialog data-testid="leave-dialog" onClose={leaveGuard.stay} open={leaveGuard.leaveRequested} slotProps={{ paper: { sx: { borderRadius: "12px", maxWidth: 600, p: { xs: 3, sm: 4 }, width: "100%" } } }}>
-      <Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 22, sm: 26 }, fontWeight: 700, mb: 2 }}>Sair sem salvar?</Typography>
-      <Typography sx={{ color: TEXT, fontSize: 17, mb: 3.5 }}>Você fez alterações neste formulário que ainda não foram salvas. Se sair agora, elas serão perdidas. Você pode salvar antes de sair.</Typography>
+    <Dialog aria-labelledby={leaveDialogId} aria-describedby={`${leaveDialogId}-description`} data-testid="leave-dialog" onClose={leaveGuard.stay} open={leaveGuard.leaveRequested} slotProps={{ paper: { sx: { borderRadius: "12px", maxWidth: 600, p: { xs: 3, sm: 4 }, width: "100%" } } }}>
+      <Typography id={leaveDialogId} component="h2" sx={{ color: GREEN, fontSize: { xs: 22, sm: 26 }, fontWeight: 700, mb: 2 }}>Sair sem salvar?</Typography>
+      <Typography id={`${leaveDialogId}-description`} sx={{ color: TEXT, fontSize: 17, mb: 3.5 }}>Você fez alterações neste formulário que ainda não foram salvas. Se sair agora, elas serão perdidas. Você pode salvar antes de sair.</Typography>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "flex-end" }}>
         <Button onClick={leaveGuard.stay} sx={{ border: `1px solid ${GREEN}`, borderRadius: "5px", color: GREEN, px: 2.5, textTransform: "none", fontWeight: 700 }}>Continuar editando</Button>
         <Button onClick={() => void leaveGuard.leave()} sx={{ border: "1px solid #D32F2F", borderRadius: "5px", color: "#D32F2F", px: 2.5, textTransform: "none", fontWeight: 700 }}>Sair sem salvar</Button>

@@ -1,0 +1,282 @@
+STATUS DA PRIMEIRA VERSAO DO SISTEMA
+
+Data: 22/09/2026
+Prazo informado para a entrega final da primeira versao: 25/09/2026
+
+Objetivo deste registro
+
+Este documento compara o plano de implementacao, os requisitos funcionais e o codigo que esta no repositorio em 22/09. Ele registra onde a implementacao parou, o que ainda falta e a ordem recomendada para concluir a primeira versao. As conclusoes sobre regras clinicas dependem de fontes oficiais; nao foram inventadas perguntas, pesos ou pontos de corte.
+
+ATUALIZACAO DO CHECKOUT APOS ESTE REGISTRO
+
+O texto abaixo e um retrato historico do ponto de partida. No checkout atual, o motor generico de pontuacao, a sessao transitória e a tela de resultado ja foram implementados. Nesta etapa tambem foram integrados:
+
+- PENRISK com 13 perguntas booleanas, Sim = 1, Nao = 0 e faixas percentuais 0-33, 34-66 e 67-100.
+- QUALIPEN com 24 perguntas fornecidas pelo responsavel, cinco alternativas na ordem recebida e pontuacao ordinal -2, -1, 0, 1 e 2.
+- Questionario publico responsivo alinhado ao no Figma 2532:478, incluindo progresso, alternativas, navegacao anterior/proximo e cancelamento.
+
+Ainda dependem de fechamento: confirmacao clinica formal do contrato do QUALIPEN e de suas faixas, publicacao das definicoes completas no snapshot/banco quando o fallback legado deixar de ser suficiente, teste de navegador e homologacao do fluxo publico, execucao estavel da suite de testes neste ambiente, politica server-side prevista no plano E10, migrations/conta administrativa no ambiente correto e deploy verificado.
+
+RESUMO EXECUTIVO1
+
+A base avancou ate uma versao funcional do gerenciamento de formularios: existe area administrativa protegida, persistencia no PostgreSQL, editor das tres etapas, perguntas de Duas Opcoes e Escala Likert, autores digitados livremente, imagem, faixas de resultado, salvamento manual, publicacao/despublicacao e snapshot fixo da versao publicada.
+
+A implementacao parou antes do nucleo que transforma o formulario em uma avaliacao utilizavel: ainda nao existe motor de pontuacao, selecao de faixa, resultado calculado nem fluxo publico completo de respostas. O questionario publico apenas mostra as alternativas e guarda a selecao enquanto a pagina esta aberta; ao finalizar, navega para uma tela que informa que o calculo ainda nao esta disponivel.
+
+Tambem nao ha, nesta base, fonte oficial reconciliada para preencher as regras do PENRISK e do QUALIPEN. O PENRISK local possui perguntas estaticas, mas nao possui pesos e faixas integrados ao mecanismo novo. O QUALIPEN esta sem perguntas publicadas. Nao e seguro completar esses instrumentos por memoria, pelo exemplo do Figma ou por numeros de um prototipo.
+
+ONDE A IMPLEMENTACAO PAROU
+
+1. Fundacao e autenticacao
+
+- Login, sessao, troca de senha, logout e protecao das rotas administrativas existem.
+- O proprietario do formulario e derivado da sessao no servidor.
+- A primeira conta administrativa do ambiente precisa ser criada pelo responsavel usando o terminal; nao existe autocadastro publico.
+
+2. Editor administrativo
+
+- A rota de novo formulario e a rota de edicao existem.
+- A etapa 01 permite nome, descricao, autores livres, instituicao dos autores e imagem.
+- A etapa 02 permite criar perguntas como Duas Opcoes ou Escala Likert, editar texto, alternativas e pontuacoes, excluir a caixa da pergunta e reordenar perguntas pelos controles de arrastar/subir/descer.
+- Duas Opcoes mantem no minimo duas alternativas. Escala Likert inicia com cinco alternativas e nao permite menos de tres.
+- A etapa 03 permite cadastrar faixas, risco/resultado e descricao.
+- O stepper e calculado pela validade do conteudo de cada etapa; ele nao significa que os dados ja foram salvos.
+- O salvamento e manual. Ainda nao existe autosave.
+
+3. Persistencia e publicacao
+
+- A definicao do formulario e gravada no PostgreSQL em JSONB.
+- A revisao otimista impede que uma edicao antiga sobrescreva uma nova sem aviso.
+- Publicar grava uma copia em published_definition, com published_revision e published_at.
+- Depois de publicado, editar o rascunho nao altera a versao publica. A versao publica so muda em uma nova publicacao.
+- Despublicar retira a disponibilidade e preserva o rascunho.
+- A biblioteca publica possui uma consulta e uma pagina de listagem.
+- As migrations 005_formularios_definicao.sql e 006_formularios_publicacao_snapshot.sql estao no repositorio, mas precisam estar aplicadas no banco do ambiente que for usado.
+
+4. Fluxo publico
+
+- O sistema consegue resolver uma publicacao por catalogKey e montar as paginas de inicio, autores e questionario.
+- A pagina publica apresenta perguntas de escolha unica e alternativas.
+- As respostas ficam somente no estado da pagina durante o preenchimento, sem tabela de respostas.
+- O resultado ainda e uma tela de transicao: nao calcula pontuacao nem escolhe a faixa.
+
+FUNCIONALIDADES QUE AINDA FALTAM
+
+Prioridade bloqueante para a primeira versao
+
+1. Motor de pontuacao
+
+- Criar um modulo puro, separado de React, banco e HTTP, que receba a definicao publicada e as respostas.
+- Validar se todas as perguntas obrigatorias foram respondidas.
+- Buscar o peso na definicao confiavel do snapshot, nunca aceitar score enviado pelo navegador.
+- Calcular a pontuacao conforme a formula aprovada.
+- Selecionar exatamente uma faixa ou retornar um erro de dominio compreensivel quando nao houver faixa correspondente.
+- Testar determinismo, pontuacao minima/maxima, valores negativos ou decimais somente se forem autorizados e casos de limite.
+
+2. Resultado da avaliacao
+
+- Transportar as respostas apenas durante a operacao necessaria para calcular o resultado.
+- Garantir que a avaliacao usa a mesma revisao publicada que foi carregada.
+- Exibir risco/resultado e descricao da faixa correspondente.
+- Nao colocar respostas, pontuacao ou resultado individual em URL, banco, logs, analytics, cache duravel ou storage.
+- Definir o comportamento para formulario despublicado durante o preenchimento.
+
+3. Regras de faixas
+
+- Definir, com a fonte oficial de cada instrumento, se os limites sao inteiros ou decimais, qual a precisao e se cada extremo e incluido ou excluido.
+- Impedir sobreposicao e lacuna quando essa for a regra aprovada.
+- Validar a cobertura dos valores que o formulario realmente pode produzir.
+- Definir a mensagem e o comportamento para pontuacao fora de qualquer faixa.
+
+4. PENRISK e QUALIPEN
+
+- Recuperar uma fonte oficial ou aprovada para cada instrumento: perguntas, ordem, alternativas, pesos, formula, faixas, textos e interpretacao.
+- Comparar a fonte com a implementacao antiga e com a nova definicao antes de migrar.
+- O PENRISK local possui 13 perguntas estaticas, mas nao esta ligado a pesos/faixas do motor novo.
+- O QUALIPEN esta com questionario vazio nesta base.
+- Sem fonte suficiente, manter o editor generico e registrar o instrumento como pendente. Nao preencher QUALIPEN nem alterar PENRISK por suposicao.
+
+Prioridade importante, mas posterior ao nucleo
+
+5. Validacao e operacao do ciclo de vida
+
+- Definir autosave, se ele continuar no escopo.
+- Confirmar politica de exclusao de formularios publicados e de links ja compartilhados.
+- Decidir se a biblioteca e apenas uma listagem de publicados ou se havera uma escolha separada de participar da comunidade.
+- Adicionar perfis institucionais, verificacao ou agregacao somente se houver requisito aprovado.
+
+6. Imagens e observabilidade
+
+- A implementacao atual armazena a imagem como data URL, com limite aproximado de 2 MB.
+- Migrar para Supabase Storage exige politica de acesso, limite, limpeza e URLs; nao e necessario bloquear a primeira entrega se a politica atual for aceita.
+- Revisar logs e monitoramento para garantir que nenhum segredo ou dado de resposta seja registrado.
+
+7. Validacao de entrega
+
+- Aplicar as migrations em um banco de homologacao e depois no banco de producao, de modo controlado.
+- Criar a primeira conta administrativa do ambiente.
+- Fazer smoke test de login, listagem administrativa, criacao, salvamento, publicacao, biblioteca e link publico.
+- Testar pelo menos um formulario sintetico completo ponta a ponta depois do motor de pontuacao.
+- Fazer testes em desktop e celular, teclado, sessao expirada, concorrencia de revisao e despublicacao.
+- Configurar CI quando houver tempo e escopo aprovados; o build verde sozinho nao comprova o fluxo funcional.
+
+COMPARACAO COM O PLANO E OS REQUISITOS
+
+- E0: parcial. O plano registra conflitos entre checkout, publicacao historica e origin/penrisk, mas as fontes clinicas ainda nao foram reconciliadas.
+- E1: parcial. Ha scripts e testes de definicao/integracao, mas nao ha CI versionado nem E2E completo dos instrumentos.
+- E2: parcial. As telas novas existem, mas a validacao visual e o fluxo publico completo ainda nao foram comprovados.
+- E3-E5: entregues estruturalmente. Persistencia, identidade, listagem, criacao, edicao e secao 01 existem.
+- E6: entregue estruturalmente. Perguntas, alternativas, pesos no cadastro, tipos, exclusao e ordenacao existem; as regras numericas finais ainda nao.
+- E7: parcial. Faixas e stepper existem, mas faltam sobreposicao, lacuna, cobertura e semantica dos extremos.
+- E8: faltante. Nao existe motor generico de pontuacao.
+- E9: entregue estruturalmente. Existe publicacao com snapshot e revisao fixa, mas ela ainda nao entrega uma avaliacao completa.
+- E10: parcial. Existe o questionario visual, mas faltam processamento, resultado e garantias de privacidade do fluxo completo.
+- E11: parcial. Edicao, salvamento manual, exclusao e controle de revisao existem; autosave e concorrencia de UI faltam.
+- E12: parcial. A biblioteca publica basica existe; perfis e controles de comunidade continuam pendentes.
+- E13: bloqueado. PENRISK/QUALIPEN exigem fonte e equivalencia clinica comprovadas.
+- E14: parcial/bloqueado. Falta homologacao real, migrations no ambiente, conta administrativa, backup/restauracao e deploy verificado.
+
+Sobre os RFs: RF07-RF10, RF13-RF21, RF23-RF24, RF29-RF30 e RF33-RF36 estao atendidos estruturalmente. RF11, RF15-RF17 e RF34 foram implementados na medida do fluxo atual. RF12, RF18, RF22, RF26-RF28 e RF37 permanecem total ou parcialmente pendentes. RF25, RF31-RF32 e a parte operacional de RF38-RF40 dependem do motor e do fluxo de resultado. RF41 esta atendido apenas como biblioteca publica basica; RF42-RF43 continuam pendentes.
+
+O QUE SIGNIFICA INTERVALO ABERTO
+
+Intervalo aberto e um intervalo que nao inclui um ou os dois limites.
+
+- (0, 10): nao aceita 0 nem 10; aceita somente valores maiores que 0 e menores que 10.
+- [0, 10]: inclui 0 e 10.
+- [0, 10): inclui 0, mas exclui 10.
+- (0, 10]: exclui 0, mas inclui 10.
+
+Isso importa porque duas faixas como [0, 10] e [10, 20] se sobrepoem no valor 10, enquanto [0, 10) e [10, 20] se encostam sem lacuna nem sobreposicao. A notacao a ser usada no sistema deve seguir a regra oficial do instrumento. Se a pontuacao for apenas inteira, tambem e preciso declarar se os campos representam inteiros consecutivos ou limites reais. Nao escolher essa semantica por conveniencia da interface.
+
+ORDEM RECOMENDADA PARA CONTINUAR
+
+1. Confirmar o escopo da primeira versao: formulario generico demonstravel, instrumentos clinicos, ou os dois.
+2. Obter e registrar as fontes oficiais do PENRISK e do QUALIPEN. Se elas nao chegarem a tempo, declarar esses instrumentos fora do aceite clinico da primeira versao.
+3. Formalizar a politica de pesos, precisao, extremos, lacunas, sobreposicao e pontuacao sem faixa.
+4. Implementar o motor puro e seus testes antes de liberar o resultado publico.
+5. Ligar respostas, motor e tela de resultado usando o snapshot publicado; manter respostas somente em memoria.
+6. Adicionar fixtures oficiais aprovadas e testar PENRISK/QUALIPEN somente apos a reconciliacao.
+7. Aplicar as migrations, criar a conta administrativa e validar o banco de homologacao.
+8. Executar lint, typecheck, build, testes unitarios/integracao disponiveis e smoke test no navegador.
+9. Publicar na Vercel usando o procedimento abaixo e fazer smoke test de producao.
+
+GUIA RESUMIDO DE HOSPEDAGEM NA VERCEL
+
+A versao detalhada e mantida em um documento separado no Google Drive. O procedimento abaixo e o resumo operacional para esta entrega.
+
+1. Preparacao
+
+- Usar uma conta Vercel pertencente ao PET, com e-mail institucional e acesso ao repositorio GitHub.
+- Confirmar qual e o repositorio, qual branch sera a de producao e qual projeto Supabase e o de producao.
+- Nao compartilhar senha, token, string de conexao ou certificado no chat, no Git ou em logs.
+- Este repositorio nao possui vercel.json; a Vercel deve detectar o Next.js automaticamente.
+- O Next.js atual requer Node.js 20.9 ou superior. Fixar no projeto Vercel uma versao compativel.
+
+2. Importar o repositorio
+
+- Entrar na Vercel com a conta do PET.
+- Add New Project, selecionar GitHub e importar o repositorio.
+- Manter a raiz do projeto, instalar com npm ci e compilar com npm run build.
+- Definir main como Production Branch, se essa for a branch aprovada.
+- Pull requests geram Preview Deployments; merge na branch de producao gera Production Deployment.
+
+3. Variaveis da aplicacao
+
+Configurar separadamente para Preview e Production, somente no ambiente server-side:
+
+- DATABASE_URL: conexao do usuario limitado do runtime. Para funcoes serverless, usar a conexao de transaction pooler do Supabase quando compativel com a configuracao do pg.
+- DATABASE_SSL: true.
+- DATABASE_CA: certificado raiz PEM, se exigido pela validacao TLS configurada.
+- AUTH_SECRET: segredo aleatorio exclusivo do ambiente.
+- APP_ORIGIN: URL HTTPS exata do ambiente.
+
+Nao cadastrar DATABASE_ADMIN_URL na Vercel. Essa conexao fica restrita ao operador e a comandos de migration em ambiente controlado. Nao usar NEXT_PUBLIC_ para banco, certificado ou segredo.
+
+4. Banco e migrations
+
+- Usar um banco de Preview separado ou ambiente isolado para Preview quando possivel.
+- Aplicar db/migrations com npm run db:migrate antes de colocar o build correspondente em producao, usando uma conexao administrativa fora do runtime da aplicacao.
+- Nao colocar npm run db:migrate no Build Command da Vercel: builds podem ser repetidos ou concorrentes e nao devem alterar o banco de producao.
+- Confirmar as migrations 005 e 006 e verificar as colunas definition, revision, published_definition, published_revision e published_at.
+- Fazer backup e ter um plano de rollback de schema separado do rollback do deploy.
+
+5. Validacao
+
+Antes do Production Deployment, executar localmente:
+
+    npm run lint
+    npm run typecheck
+    npm run build
+
+No Preview, testar login, sessao, listagem administrativa, criacao, salvamento, publicacao, biblioteca publica e uma URL de formulario. Depois do merge, repetir o smoke test no dominio de producao.
+
+6. Dominio e rollback
+
+- Adicionar o dominio em Settings > Domains e criar os registros DNS informados pela Vercel.
+- Atualizar APP_ORIGIN para o dominio HTTPS final e fazer um novo deploy.
+- Um rollback da Vercel retorna o deploy da aplicacao, mas nao desfaz migration nem altera variaveis de ambiente. Depois de qualquer rollback, conferir compatibilidade entre o codigo e o schema do banco.
+
+CHECKLIST DE ACEITE DA PRIMEIRA VERSAO
+
+[ ] Escopo e fonte de PENRISK/QUALIPEN confirmados ou pendencia explicitamente aceita.
+[ ] Politica de pesos e faixas aprovada, incluindo intervalos abertos/fechados.
+[ ] Motor de pontuacao implementado e testado.
+[ ] Resultado calculado e exibido sem persistir respostas individuais.
+[ ] Snapshot publicado permanece fixo ate nova publicacao.
+[ ] Migrations aplicadas no banco correto.
+[ ] Primeira conta administrativa criada pelo responsavel.
+[ ] Lint, typecheck, build e testes aplicaveis executados.
+[ ] Preview homologado.
+[ ] Production publicada na conta do PET e smoke test concluido.
+[ ] Procedimento de rollback e contato operacional registrados.
+
+VERIFICACOES REGISTRADAS
+
+- typecheck, lint e build foram aprovados na verificacao da implementacao do editor/publicacao; o lint tinha aviso preexistente de uso de img em Header.tsx.
+- Os testes direcionados de formularios nao chegaram a coletar os testes neste ambiente por erro do Node/tsx: uv_os_get_passwd retornou ENOMEM. Isso e uma limitacao ambiental, nao evidencia de que os testes passaram.
+- A verificacao do banco e a aplicacao das migrations precisam ser repetidas em um terminal/ambiente com memoria suficiente. Nenhuma credencial foi copiada para este documento.
+
+ARQUIVOS E REFERENCIAS PRINCIPAIS
+
+- docs/auditoria/plano-de-implementacao.md
+- docs/auditoria/auditoria-tecnica.md
+- docs/requirements/functional-requirements.md
+- docs/testing/test-plan.md
+- docs/backend-autenticacao.md
+- src/modules/formularios/domain/types.ts
+- src/modules/formularios/application/service.ts
+- src/modules/formularios/infrastructure/repository.ts
+- src/modules/formularios/presentation/FormEditor.tsx
+- src/modules/instrumentos/domain/form-definitions.ts
+- src/modules/instrumentos/presentation/FormQuestionnaire.tsx
+- src/modules/instrumentos/presentation/FormResult.tsx
+- db/migrations/005_formularios_definicao.sql
+- db/migrations/006_formularios_publicacao_snapshot.sql
+
+DIAGNOSTICO INICIAL DO ERRO DE CARREGAMENTO DOS FORMULARIOS
+
+Sintoma reproduzido
+
+- A chamada GET /api/formularios/publicados?page=1&pageSize=6 retornou HTTP 503 e o JSON generico "Serviço temporariamente indisponível. Tente novamente." com codigo INTERNAL_ERROR.
+- A chamada GET /api/formularios?page=1&pageSize=6 sem sessao retornou 401, como esperado. Depois do login, a listagem administrativa executa consultas que dependem de revision e definition.
+
+Causa confirmada
+
+- A branch atual contem o codigo das migrations 005 e 006.
+- A consulta de biblioteca em src/modules/formularios/infrastructure/repository.ts usa published_definition, published_revision e published_at.
+- A consulta de Meus Formularios usa revision e definition; a publicacao tambem depende dos campos de snapshot.
+- A inspeção somente leitura do banco configurado localmente encontrou as migrations 001_auth.sql, 002_formularios.sql, 003_formularios_publicos.sql e 004_formularios_dois_estados.sql.
+- Entre as colunas esperadas, o banco encontrou apenas definition_state. Nao encontrou definition, revision, published_definition, published_revision ou published_at.
+- Portanto, o codigo e o schema do banco estao em revisoes diferentes. As consultas falham por coluna inexistente e authError transforma qualquer erro nao mapeado em HTTP 503 para nao expor detalhes internos.
+
+Proximo passo seguro para corrigir
+
+1. Fazer backup/verificacao do banco correto.
+2. Em terminal controlado, usando a conexao administrativa local, executar npm run db:migrate para aplicar 005 e 006.
+3. Executar npm run db:runtime se o ambiente precisar reaplicar as permissoes da conta limitada.
+4. Reiniciar o servidor local ou gerar um novo deploy, sem colocar migration no Build Command.
+5. Repetir a chamada publica e testar Meus Formularios depois de autenticar.
+6. Confirmar no banco a existencia de definition, revision, published_definition, published_revision e published_at.
+
+Nenhuma migration foi aplicada por esta analise. A consulta de diagnostico foi somente leitura e nenhuma credencial foi exibida. Se o mesmo erro ocorrer na Vercel, o procedimento deve ser executado no banco de producao correspondente antes de promover o codigo; nao se deve apontar Preview para producao apenas para contornar o problema.
