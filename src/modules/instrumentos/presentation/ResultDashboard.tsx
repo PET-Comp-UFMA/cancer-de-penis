@@ -15,7 +15,7 @@ export type ResultDomain = {
   resultBands: readonly FormResultBand[];
 };
 
-export default function ResultDashboard({ domains, evaluationPath }: { domains: readonly ResultDomain[]; evaluationPath: string }) {
+export default function ResultDashboard({ domains, completionPath }: { domains: readonly ResultDomain[]; completionPath: string }) {
   const [selectedId, setSelectedId] = useState(domains[0]?.id);
   const selected = domains.find(({ id }) => id === selectedId) ?? domains[0];
   const panelId = useId();
@@ -77,7 +77,7 @@ export default function ResultDashboard({ domains, evaluationPath }: { domains: 
           </Stack>
         </Box>
         <Box sx={{ mt: "auto", pt: 2.5, borderTop: "1px solid #E4E8EA", display: "flex", flexDirection: "column", alignItems: "center", gap: 1.5 }}>
-          <Button href={evaluationPath} variant="contained" disableElevation sx={{ bgcolor: GREEN, borderRadius: "6px", fontSize: 14, fontWeight: 600, minHeight: 48, width: "100%", maxWidth: 312, textTransform: "none", "&:hover": { bgcolor: "#014B53" } }}>Concluir</Button>
+          <Button href={completionPath} variant="contained" disableElevation sx={{ bgcolor: GREEN, borderRadius: "6px", fontSize: 14, fontWeight: 600, minHeight: 48, width: "100%", maxWidth: 312, textTransform: "none", "&:hover": { bgcolor: "#014B53" } }}>Concluir</Button>
           <Link href="/locais" sx={{ color: GREEN, fontSize: 14, fontWeight: 600, textAlign: "center" }}>Consultar Centros de Atendimento</Link>
         </Box>
       </Box>

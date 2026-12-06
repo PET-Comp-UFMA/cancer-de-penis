@@ -19,6 +19,7 @@ test('results: proportional arc, domain navigation, configured legend and respon
   await fs.cp(path.join(root, 'public'), path.join(fixture, 'public'), { recursive: true });
   await fs.copyFile(path.join(root, 'package.json'), path.join(fixture, 'package.json'));
   await fs.copyFile(path.join(root, 'tsconfig.json'), path.join(fixture, 'tsconfig.json'));
+  await fs.copyFile(path.join(root, 'next.config.ts'), path.join(fixture, 'next.config.ts'));
   await fs.symlink(path.join(root, 'node_modules'), path.join(fixture, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -53,6 +54,9 @@ test('results: proportional arc, domain navigation, configured legend and respon
     await page.getByRole('button', { name: 'Ver resultado de Sinais percebidos', exact: true }).click();
     await expect(fill).toHaveAttribute('stroke', '#FFEE8D');
     await expect(fill).toHaveAttribute('stroke-dasharray', '56 100');
+    await expect(fill).toHaveAttribute('pathLength', '100');
+    await expect(fill).toHaveCSS('stroke-linecap', 'butt');
+    assert.equal(await fill.evaluate((node) => parseFloat(getComputedStyle(node).strokeDashoffset)), 0);
     await expect(page.getByText('21–70%', { exact: true })).toBeVisible();
     const angle = await fill.evaluate((node: SVGPathElement) => {
       const fraction = parseFloat(getComputedStyle(node).strokeDasharray.split(/[ ,]+/)[0]) / 100;
@@ -68,7 +72,7 @@ test('results: proportional arc, domain navigation, configured legend and respon
     await page.screenshot({ path: path.join(root, '.auth-test', 'results-high-desktop.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(root, '.auth-test', 'results-mobile.png'), fullPage: true });
-    await expect(page.getByRole('link', { name: 'Concluir', exact: true })).toHaveAttribute('href', '/tela-avaliacao/exemplo');
+    await expect(page.getByRole('link', { name: 'Concluir', exact: true })).toHaveAttribute('href', '/tela-avaliacao');
     await expect(page.getByRole('link', { name: 'Consultar Centros de Atendimento', exact: true })).toHaveAttribute('href', '/locais');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.setViewportSize({ width: 320, height: 800 });
@@ -84,9 +88,15 @@ test('results: proportional arc, domain navigation, configured legend and respon
     await expect(fill).toHaveAttribute('stroke-dasharray', '100 100');
     await expect(fill).toHaveAttribute('data-angle', '180');
     await page.reload();
+    await page.getByRole('button', { name: 'Simular percentual fracionário', exact: true }).click();
+    await expect(page.getByText('13%', { exact: true })).toBeVisible();
+    await expect(fill).toHaveAttribute('stroke-dasharray', '13 100');
+    await page.reload();
     await page.getByRole('button', { name: 'Simular legado', exact: true }).click();
     await expect(page.getByText('23%', { exact: true })).toBeVisible();
     await expect(nav.getByRole('button')).toHaveCount(1);
+    await page.setViewportSize({ width: 1440, height: 1100 });
+    await page.getByRole('region', { name: 'Avaliação de teste', exact: true }).screenshot({ path: path.join(root, '.auth-test', 'results-rounded-23.png'), animations: 'disabled' });
     await page.reload();
     await page.getByRole('button', { name: 'Sem respostas', exact: true }).click();
     await expect(page.getByText('Não encontramos respostas', { exact: false })).toBeVisible();
@@ -101,6 +111,9 @@ test('results: proportional arc, domain navigation, configured legend and respon
     await expect(page.getByTestId('band-color-swatch').first()).toHaveCSS('background-color', 'rgb(102, 51, 153)');
     await page.screenshot({ path: path.join(root, '.auth-test', 'results-custom-color.png'), fullPage: true });
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    await page.reload();
+    await page.getByRole('button', { name: 'Simular resultado admin', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Concluir', exact: true })).toHaveAttribute('href', '/admin/formularios');
 
     // Exercise the real editor with an isolated in-memory API, without external accounts or database.
     let stored = {
@@ -140,6 +153,28 @@ test('results: proportional arc, domain navigation, configured legend and respon
     await page.reload();
     await next.click(); await next.click(); await next.click();
     await expect(colors.first()).toHaveValue('#663399');
+    // A native drag emits many input events before the user leaves the picker.
+    await colors.first().focus();
+    await colors.first().evaluate((input: HTMLInputElement) => {
+      for (let i = 0; i < 500; i++) {
+        input.value = `#${(0x100000 + i).toString(16)}`;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    await expect(colors.first()).toHaveValue('#1001f3');
+    await expect(page.getByText('#1001F3', { exact: true })).toBeVisible();
+    assert.equal(await page.evaluate(() => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    }), true, 'pending picker value activates the unsaved-changes guard before blur');
+    // Saving programmatically while still focused must use the last draft, not the old color.
+    await page.getByTestId('save-form').evaluate((button: HTMLButtonElement) => button.click());
+    await expect(page.getByText('Alterações salvas.', { exact: true })).toBeVisible();
+    assert.equal(stored.definition.dimensions[0].resultBands[0].color, '#1001F3');
+    await page.reload();
+    await next.click(); await next.click(); await next.click();
+    await expect(colors.first()).toHaveValue('#1001f3');
     stored = { ...stored, status: 'published', definitionState: 'complete' };
     await page.reload();
     await next.click(); await next.click(); await next.click();

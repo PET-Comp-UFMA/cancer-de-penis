@@ -41,6 +41,8 @@ import {
 import FormDomainsStep from "./FormDomainsStep";
 import FormPagePreview from "./FormPagePreview";
 import FormWizardProgress from "./FormWizardProgress";
+import BandColorField from "./BandColorField";
+import { applyBandColorDrafts, type BandColorDraft } from "./band-color-drafts";
 import type { FormDefinition, FormDimension, FormQuestionType, FormResultBand } from "../domain/types";
 import { definitionState, questionsComplete, resultBandsComplete } from "../domain/completeness";
 import { cleanAuthorName } from "../domain/author-name";
@@ -197,6 +199,8 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const [step, setStep] = useState(0);
   const [selectedDomainId, setSelectedDomainId] = useState("");
   const [legacyDomainName, setLegacyDomainName] = useState("");
+  const pendingBandColors = useRef(new Map<string, BandColorDraft>());
+  const [hasPendingBandColors, setHasPendingBandColors] = useState(false);
   const stepContent = useRef<HTMLFieldSetElement>(null);
   const domainSelectId = useId();
   const progressHintId = useId();
@@ -214,7 +218,7 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const { questions, resultBands } = activeScope ?? emptyScope;
   const incompleteDomain = dimensions.some((domain) => !domain.name.trim() || !questionsComplete(domain));
   const pendingLegacyName = legacyDomainName.trim().length > 0;
-  const hasUnsavedChanges = !readOnly && (JSON.stringify(definition) !== savedSnapshot || pendingLegacyName);
+  const hasUnsavedChanges = !readOnly && (JSON.stringify(definition) !== savedSnapshot || pendingLegacyName || hasPendingBandColors);
   const leaveGuard = useLeaveGuard(hasUnsavedChanges, "Sair sem salvar? As alterações que você fez neste formulário serão perdidas.");
 
   useEffect(() => {
@@ -272,23 +276,27 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
       setError("Preencha as perguntas de cada domínio ou remova os domínios incompletos antes de salvar.");
       return null;
     }
+    const definitionToSave = applyBandColorDrafts(definition, pendingBandColors.current.values());
+    if (definitionToSave !== definition) setDefinition(definitionToSave);
+    pendingBandColors.current.clear();
+    setHasPendingBandColors(false);
     setBusy(true); setError(""); setSuccess("");
     let formIdToSave = currentId;
     let createdNew = false;
     try {
       let nextRevision = revision;
       if (!formIdToSave) {
-        const created = await withCsrf((token) => createForm(token, definition));
+        const created = await withCsrf((token) => createForm(token, definitionToSave));
         formIdToSave = created.id; nextRevision = created.revision; setCurrentId(created.id); setRevision(created.revision);
-        setSavedSnapshot(JSON.stringify(definition));
+        setSavedSnapshot(JSON.stringify(definitionToSave));
         createdNew = true;
         setStatus(created.status);
         setSuccess("Alterações salvas.");
       } else {
-        const saved = await withCsrf((token) => saveFormDefinition(formIdToSave, definition, nextRevision, token));
+        const saved = await withCsrf((token) => saveFormDefinition(formIdToSave, definitionToSave, nextRevision, token));
         setRevision(saved.revision); setStatus(saved.status); setSuccess("Alterações salvas.");
         nextRevision = saved.revision;
-        setSavedSnapshot(JSON.stringify(definition));
+        setSavedSnapshot(JSON.stringify(definitionToSave));
       }
       if (nextStatus) {
         const published = await withCsrf((token) => updateFormStatus(formIdToSave, "published", token, nextRevision));
@@ -351,6 +359,20 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
 
   function updateBand(bandId: string, patch: Partial<FormDefinition["resultBands"][number]>) {
     updateScope((scope) => ({ resultBands: scope.resultBands.map((band) => band.id === bandId ? { ...band, ...patch } : band) }));
+  }
+
+  function setBandColorDraft(scopeId: string, bandId: string, color: string | null) {
+    const key = JSON.stringify([scopeId, bandId]);
+    const wasPending = pendingBandColors.current.size > 0;
+    if (color === null) pendingBandColors.current.delete(key);
+    else pendingBandColors.current.set(key, { scopeId, bandId, color });
+    const isPending = pendingBandColors.current.size > 0;
+    if (wasPending !== isPending) setHasPendingBandColors(isPending);
+  }
+
+  function commitBandColor(scopeId: string, bandId: string, color: string) {
+    setDefinition((current) => applyBandColorDrafts(current, [{ scopeId, bandId, color }]));
+    setBandColorDraft(scopeId, bandId, null);
   }
 
   function addDomain(name: string) {
@@ -746,16 +768,13 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
                   </Box>
                   <Input disabled={readOnly} label="Resultado/Risco" maxLength={TEXT_LIMITS.risk} errorMessage={errors?.risk} onChange={(value) => updateBand(band.id, { risk: value })} value={band.risk} />
                   <Input disabled={readOnly} label="Descrição (opcional)" maxLength={TEXT_LIMITS.bandDescription} multiline onChange={(value) => updateBand(band.id, { description: value })} value={band.description} />
-                  <TextField
-                    disabled={readOnly}
-                    label="Cor"
-                    type="color"
-                    size="small"
-                    value={bandColor}
-                    onChange={(event) => updateBand(band.id, { color: event.target.value.toUpperCase() })}
-                    helperText={bandColor.toUpperCase()}
-                    slotProps={{ htmlInput: { "aria-label": `Cor da faixa ${index + 1}`, style: { cursor: readOnly ? "default" : "pointer", minHeight: 23, padding: "8px" } }, inputLabel: { shrink: true } }}
-                    sx={{ width: 112, maxWidth: "100%" }}
+                  <BandColorField
+                    key={`${activeScope.id}:${band.id}`}
+                    disabled={readOnly || busy}
+                    label={`Cor da faixa ${index + 1}`}
+                    color={bandColor}
+                    onDraftChange={(color) => setBandColorDraft(activeScope.id, band.id, color)}
+                    onCommit={(color) => commitBandColor(activeScope.id, band.id, color)}
                   />
                   <IconButton aria-label={`Excluir faixa ${index + 1}`} disabled={readOnly} onClick={() => updateScope((scope) => ({ resultBands: scope.resultBands.filter((item) => item.id !== band.id) }))} sx={{ alignSelf: { xs: "flex-start", md: "center" }, color: TEXT, justifySelf: { xs: "flex-start", md: "center" } }}><DeleteOutlineRoundedIcon /></IconButton>
                 </Box>

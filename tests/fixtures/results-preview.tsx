@@ -3,6 +3,7 @@ import { Button, Stack } from '@mui/material';
 import type { FormDefinition, FormResultBand } from '@/modules/instrumentos/domain/form-definitions';
 import FormResult from '@/modules/instrumentos/presentation/FormResult';
 import { useScoringSession } from '@/modules/instrumentos/presentation/ScoringSessionContext';
+import { AdminPreviewProvider } from '@/shared/components/AdminPreviewContext';
 
 // Synthetic UI examples only; these are not clinical instrument definitions.
 const bands: FormResultBand[] = [
@@ -24,6 +25,7 @@ export default function ResultsPreview() {
   const { publishResult } = useScoringSession();
   const [form, setForm] = useState<FormDefinition | null>(null);
   const [revision, setRevision] = useState(1);
+  const [admin, setAdmin] = useState(false);
   function show(percentages: number[], legacy = false) {
     if (legacy) {
       publishResult('exemplo', { publishedRevision: 1, score: 23, percentage: 23, band: bands[0] });
@@ -38,13 +40,15 @@ export default function ResultsPreview() {
     publishResult('exemplo', { publishedRevision: 1, general: null, dimensions: custom.dimensions.map((domain) => ({ id: domain.id, name: domain.name, description: '', score: 2, percentage: 2, band: domain.resultBands[0] })) });
     setForm(custom);
   }
-  if (form) return <FormResult form={form} publishedRevision={revision} />;
+  if (form) return <AdminPreviewProvider value={admin}><FormResult form={form} publishedRevision={revision} /></AdminPreviewProvider>;
   return <Stack sx={{ p: 3 }} spacing={2}>
     <Button onClick={() => show([2, 56, 96])}>Simular Figma</Button>
     <Button onClick={() => show([0, 50, 100])}>Simular extremos</Button>
+    <Button onClick={() => show([12.6, 56, 96])}>Simular percentual fracionário</Button>
     <Button onClick={() => show([], true)}>Simular legado</Button>
     <Button onClick={() => setForm(definition)}>Sem respostas</Button>
     <Button onClick={() => { show([2, 56, 96]); setRevision(2); }}>Simular republicação</Button>
     <Button onClick={showCustomColor}>Simular cor personalizada</Button>
+    <Button onClick={() => { setAdmin(true); show([2, 56, 96]); }}>Simular resultado admin</Button>
   </Stack>;
 }

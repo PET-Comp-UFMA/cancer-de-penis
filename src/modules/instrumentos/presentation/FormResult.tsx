@@ -9,6 +9,7 @@ import { isScorable } from "../domain/scoring";
 import { useScoringSession } from "./ScoringSessionContext";
 import FormInstanceLayout from "./FormInstanceLayout";
 import ResultDashboard, { type ResultDomain } from "./ResultDashboard";
+import { useAdminPreview } from "@/shared/components/AdminPreviewContext";
 
 type FormResultProps = {
   form: FormDefinition;
@@ -23,6 +24,7 @@ type ResultView =
   | { kind: "result"; result: EvaluatePublishedFormResult };
 
 export default function FormResult({ form, publishedRevision }: FormResultProps) {
+  const isAdmin = useAdminPreview();
   const { takeResult } = useScoringSession();
   const [view, setView] = useState<ResultView | null>(null);
   // takeResult is a one-time, destructive read (see ScoringSessionContext).
@@ -108,7 +110,7 @@ export default function FormResult({ form, publishedRevision }: FormResultProps)
             </Alert>
           )}
           {result && (
-            <ResultDashboard domains={domains} evaluationPath={getFormBasePath(form)} />
+            <ResultDashboard domains={domains} completionPath={isAdmin ? "/admin/formularios" : "/tela-avaliacao"} />
           )}
           {!result && <Button
             href={getFormBasePath(form)}
