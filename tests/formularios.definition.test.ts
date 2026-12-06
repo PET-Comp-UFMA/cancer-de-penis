@@ -44,6 +44,45 @@ test("só marca a definição como completa quando perguntas e faixas estão pre
   assert.equal(definitionState(normalized), "incomplete");
 });
 
+test("aceita payload misto e preserva dimensões explicitamente vazias", () => {
+  const mixed = completeDefinition();
+  mixed.dimensions = [{
+    id: "dimension-1", name: "Sintomas", description: "",
+    questions: [{ id: "dimension-question-1", prompt: "Pergunta da dimensão", type: "two-options",
+      alternatives: [{ id: "dimension-a", label: "Não", score: 0 }, { id: "dimension-b", label: "Sim", score: 1 }] }],
+    resultBands: [],
+  }];
+  assert.deepEqual(validateFormDefinition(mixed).dimensions, mixed.dimensions);
+  assert.deepEqual(validateFormDefinition({ ...completeDefinition(), dimensions: [] }).dimensions, []);
+  assert.equal("dimensions" in validateFormDefinition(completeDefinition()), false);
+});
+
+test("exige nome e perguntas completas nas novas dimensões, mas permite faixas em rascunho", () => {
+  const unnamed = completeDefinition();
+  unnamed.dimensions = [{ id: "dimension-1", name: "", description: "", questions: [], resultBands: [] }];
+  assert.throws(() => validateFormDefinition(unnamed), /FORM_INVALID_DEFINITION/);
+
+  const incompleteQuestion = completeDefinition();
+  incompleteQuestion.dimensions = [{ id: "dimension-1", name: "Sintomas", description: "", questions: [{
+    id: "question-1", prompt: "", type: "two-options",
+    alternatives: [{ id: "a", label: "Não", score: null }, { id: "b", label: "Sim", score: 1 }],
+  }], resultBands: [] }];
+  assert.throws(() => validateFormDefinition(incompleteQuestion), /FORM_INVALID_DEFINITION/);
+});
+
+test("mantém o limite global de perguntas entre legado e dimensões", () => {
+  const definition = completeDefinition();
+  definition.questions = Array.from({ length: 500 }, (_, index) => ({
+    id: `question-${index}`, prompt: `Pergunta ${index}`, type: "two-options" as const,
+    alternatives: [{ id: `a-${index}`, label: "Não", score: 0 }, { id: `b-${index}`, label: "Sim", score: 1 }],
+  }));
+  definition.dimensions = [{ id: "dimension-1", name: "Sintomas", description: "", questions: [{
+    id: "dimension-question-1", prompt: "Pergunta", type: "two-options",
+    alternatives: [{ id: "da", label: "Não", score: 0 }, { id: "db", label: "Sim", score: 1 }],
+  }], resultBands: [] }];
+  assert.throws(() => validateFormDefinition(definition), /FORM_INVALID_DEFINITION/);
+});
+
 test("preserva os mínimos de alternativas por tipo", () => {
   const twoOptions = completeDefinition();
   twoOptions.questions[0].alternatives.pop();

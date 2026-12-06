@@ -16,6 +16,14 @@ export type FormResultBand = {
   description: string;
 };
 
+export type FormDimension = {
+  id: string;
+  name: string;
+  description: string;
+  questions: readonly FormQuestion[];
+  resultBands: readonly FormResultBand[];
+};
+
 export type FormDefinition = {
   slug: string;
   catalogKey: string;
@@ -25,6 +33,7 @@ export type FormDefinition = {
   authors: readonly Author[];
   questions: readonly FormQuestion[];
   resultBands: readonly FormResultBand[];
+  dimensions?: readonly FormDimension[];
   questionnaireStatus: "ready" | "pending";
 };
 
@@ -69,6 +78,20 @@ function getPublicAuthors(catalogKey: string, authors: EditableFormDefinition["a
   });
 }
 
+function projectQuestion(question: EditableFormDefinition["questions"][number]): FormQuestion {
+  return {
+    id: question.id,
+    prompt: question.prompt,
+    answerType: question.type === "likert" ? "likert" : "single-choice",
+    options: question.alternatives.map(({ id, label, score }) => ({ id, label, score })),
+  };
+}
+
+function projectBand(band: EditableFormDefinition["resultBands"][number]): FormResultBand {
+  const { id, minScore, maxScore, risk, description } = band;
+  return { id, minScore, maxScore, risk, description };
+}
+
 export function toPublicDefinition(value: {
   catalogKey: string;
   title: string;
@@ -76,6 +99,13 @@ export function toPublicDefinition(value: {
   definition: EditableFormDefinition;
 }): FormDefinition {
   const { definition } = value;
+  const dimensions = definition.dimensions?.map(({ id, name, description, questions, resultBands }) => ({
+    id,
+    name,
+    description,
+    questions: questions.map(projectQuestion),
+    resultBands: resultBands.map(projectBand),
+  }));
   return {
     slug: normalizeFormSlug(value.catalogKey),
     catalogKey: value.catalogKey,
@@ -83,23 +113,11 @@ export function toPublicDefinition(value: {
     description: value.description,
     heroImage: definition.imageDataUrl || "/rounded.svg",
     authors: getPublicAuthors(value.catalogKey, definition.authors),
-    questions: definition.questions.map((question) => ({
-      id: question.id,
-      prompt: question.prompt,
-      answerType: question.type === "likert" ? "likert" : "single-choice",
-      options: question.alternatives.map((alternative) => ({
-        id: alternative.id,
-        label: alternative.label,
-        score: alternative.score,
-      })),
-    })),
-    resultBands: definition.resultBands.map((band) => ({
-      id: band.id,
-      minScore: band.minScore,
-      maxScore: band.maxScore,
-      risk: band.risk,
-      description: band.description,
-    })),
-    questionnaireStatus: definition.questions.length > 0 ? "ready" : "pending",
+    questions: definition.questions.map(projectQuestion),
+    resultBands: definition.resultBands.map(projectBand),
+    ...(dimensions?.length ? { dimensions } : {}),
+    questionnaireStatus: definition.questions.length > 0 || dimensions?.some(({ questions }) => questions.length > 0)
+      ? "ready"
+      : "pending",
   };
 }

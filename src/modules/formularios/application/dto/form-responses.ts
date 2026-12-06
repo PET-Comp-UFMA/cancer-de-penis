@@ -1,18 +1,31 @@
 import type { FormStatus, DefinitionState } from '../../domain/types';
 
+type FormQuestionResponse = {
+  id: string;
+  prompt: string;
+  type: 'two-options' | 'likert';
+  alternatives: Array<{ id: string; label: string; score: number | null }>;
+};
+
+type FormResultBandResponse = { id: string; minScore: number | null; maxScore: number | null; risk: string; description: string };
+
+export type FormDimensionResponse = {
+  id: string;
+  name: string;
+  description: string;
+  questions: FormQuestionResponse[];
+  resultBands: FormResultBandResponse[];
+};
+
 export type FormDefinitionResponse = {
   schemaVersion: 1;
   title: string;
   description: string;
   imageDataUrl: string | null;
   authors: Array<{ id: string; name: string; institution: string; imageDataUrl?: string | null }>;
-  questions: Array<{
-    id: string;
-    prompt: string;
-    type: 'two-options' | 'likert';
-    alternatives: Array<{ id: string; label: string; score: number | null }>;
-  }>;
-  resultBands: Array<{ id: string; minScore: number | null; maxScore: number | null; risk: string; description: string }>;
+  questions: FormQuestionResponse[];
+  resultBands: FormResultBandResponse[];
+  dimensions?: FormDimensionResponse[];
 };
 
 export type AdminFormListItemResponse = {

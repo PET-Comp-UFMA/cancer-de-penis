@@ -17,7 +17,7 @@ export default function FormularioPage({ form, publishedRevision }: PublicFormPa
       <Typography component="h1" sx={{ color: "#1F6C75", fontSize: { xs: 30, md: 46 }, lineHeight: 1.15, fontWeight: 700, mb: { xs: 5, md: 7 }, textAlign: "center" }}>
         Questionário {form.title.toUpperCase()}
       </Typography>
-      <FormQuestionnaire form={form} publishedRevision={publishedRevision} />
+      <FormQuestionnaire key={`${form.catalogKey}:${publishedRevision}`} form={form} publishedRevision={publishedRevision} />
     </Box>
   </FormInstanceLayout>;
 }

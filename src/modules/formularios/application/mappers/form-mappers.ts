@@ -75,7 +75,7 @@ export function toPublicFormList(result: ListPublishedFormsResult): PublicFormLi
 }
 
 function toFormDefinition(definition: FormDefinition): FormDefinitionResponse {
-  return {
+  const mapped: FormDefinitionResponse = {
     schemaVersion: definition.schemaVersion,
     title: definition.title,
     description: definition.description,
@@ -90,22 +90,40 @@ function toFormDefinition(definition: FormDefinition): FormDefinitionResponse {
         ? mapped
         : { ...mapped, imageDataUrl: author.imageDataUrl };
     }),
-    questions: definition.questions.map((question) => ({
-      id: question.id,
-      prompt: question.prompt,
-      type: question.type,
-      alternatives: question.alternatives.map((alternative) => ({
-        id: alternative.id,
-        label: alternative.label,
-        score: alternative.score,
-      })),
-    })),
-    resultBands: definition.resultBands.map((band) => ({
-      id: band.id,
-      minScore: band.minScore,
-      maxScore: band.maxScore,
-      risk: band.risk,
-      description: band.description,
-    })),
+    questions: mapQuestions(definition.questions),
+    resultBands: mapResultBands(definition.resultBands),
   };
+  if (definition.dimensions !== undefined) {
+    mapped.dimensions = definition.dimensions.map((dimension) => ({
+      id: dimension.id,
+      name: dimension.name,
+      description: dimension.description,
+      questions: mapQuestions(dimension.questions),
+      resultBands: mapResultBands(dimension.resultBands),
+    }));
+  }
+  return mapped;
+}
+
+function mapQuestions(questions: FormDefinition['questions']): FormDefinitionResponse['questions'] {
+  return questions.map((question) => ({
+    id: question.id,
+    prompt: question.prompt,
+    type: question.type,
+    alternatives: question.alternatives.map((alternative) => ({
+      id: alternative.id,
+      label: alternative.label,
+      score: alternative.score,
+    })),
+  }));
+}
+
+function mapResultBands(resultBands: FormDefinition['resultBands']): FormDefinitionResponse['resultBands'] {
+  return resultBands.map((band) => ({
+    id: band.id,
+    minScore: band.minScore,
+    maxScore: band.maxScore,
+    risk: band.risk,
+    description: band.description,
+  }));
 }

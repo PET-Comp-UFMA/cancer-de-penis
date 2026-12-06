@@ -1,5 +1,5 @@
 import { isValidAuthorName } from './author-name';
-import { definitionState } from './completeness';
+import { definitionState, questionsComplete } from './completeness';
 import { TEXT_LIMITS } from './limits';
 import type { FormDefinition } from './types';
 
@@ -76,6 +76,44 @@ function uniqueIds<T extends { id: string }>(items: T[]): T[] {
   return items;
 }
 
+function parseQuestions(value: unknown, label: string): FormDefinition['questions'] {
+  return uniqueIds(listField(value, label).map((question, index) => {
+    const item = record(question);
+    const n = index + 1;
+    if (item.type !== 'two-options' && item.type !== 'likert') invalid(STRUCTURE_ERROR);
+    const minimum = item.type === 'two-options' ? 2 : 3;
+    const rawAlternatives = listField(item.alternatives, `alternativas na pergunta ${n}`);
+    if (rawAlternatives.length < minimum) invalid(`A pergunta ${n} precisa de pelo menos ${minimum} alternativas.`);
+    const alternatives = uniqueIds(rawAlternatives.map((alternative, altIndex) => {
+      const alt = record(alternative);
+      const where = `da alternativa ${altIndex + 1} da pergunta ${n}`;
+      if (!validFiniteOrNull(alt.score)) invalid(`A pontuação ${where} precisa ser um número.`);
+      return { id: idField(alt.id), label: textField(alt.label, `O texto ${where}`, TEXT_LIMITS.alternative), score: alt.score };
+    }));
+    return { id: idField(item.id), prompt: textField(item.prompt, `O texto da pergunta ${n}`, TEXT_LIMITS.question), type: item.type, alternatives } as FormDefinition['questions'][number];
+  }));
+}
+
+function parseResultBands(value: unknown, label: string): FormDefinition['resultBands'] {
+  return uniqueIds(listField(value, label).map((band, index) => {
+    const item = record(band);
+    const n = index + 1;
+    const { minScore, maxScore } = item;
+    if (!validFiniteOrNull(minScore) || !validFiniteOrNull(maxScore)) invalid(`A faixa ${n} precisa ter números em "De" e "Até".`);
+    for (const [bound, boundLabel] of [[minScore, 'De'], [maxScore, 'Até']] as const) {
+      if (bound !== null && (bound < 0 || bound > 100)) invalid(`Na faixa ${n}, "${boundLabel}" (${bound}) precisa estar entre 0 e 100%.`);
+    }
+    if (minScore !== null && maxScore !== null && minScore > maxScore) {
+      invalid(`Na faixa ${n}, "De" (${minScore}%) está maior que "Até" (${maxScore}%).`);
+    }
+    return {
+      id: idField(item.id), minScore, maxScore,
+      risk: textField(item.risk, `O resultado da faixa ${n}`, TEXT_LIMITS.risk),
+      description: textField(item.description, `A descrição da faixa ${n}`, TEXT_LIMITS.bandDescription),
+    };
+  }));
+}
+
 export function validateFormDefinition(value: unknown): FormDefinition {
   const input = record(value);
   if (input.schemaVersion !== 1) invalid(STRUCTURE_ERROR);
@@ -94,41 +132,31 @@ export function validateFormDefinition(value: unknown): FormDefinition {
     };
   }));
 
-  const questions = uniqueIds(listField(input.questions, 'perguntas').map((question, index) => {
-    const item = record(question);
-    const n = index + 1;
-    if (item.type !== 'two-options' && item.type !== 'likert') invalid(STRUCTURE_ERROR);
-    const minimum = item.type === 'two-options' ? 2 : 3;
-    const rawAlternatives = listField(item.alternatives, `alternativas na pergunta ${n}`);
-    if (rawAlternatives.length < minimum) invalid(`A pergunta ${n} precisa de pelo menos ${minimum} alternativas.`);
-    const alternatives = uniqueIds(rawAlternatives.map((alternative, altIndex) => {
-      const alt = record(alternative);
-      const where = `da alternativa ${altIndex + 1} da pergunta ${n}`;
-      if (!validFiniteOrNull(alt.score)) invalid(`A pontuação ${where} precisa ser um número.`);
-      return { id: idField(alt.id), label: textField(alt.label, `O texto ${where}`, TEXT_LIMITS.alternative), score: alt.score };
+  const questions = parseQuestions(input.questions, 'perguntas');
+  const resultBands = parseResultBands(input.resultBands, 'faixas de resultado');
+  const dimensions = input.dimensions === undefined
+    ? undefined
+    : uniqueIds(listField(input.dimensions, 'dimensões').map((dimension, index) => {
+      const item = record(dimension);
+      const n = index + 1;
+      const name = textField(item.name, `O nome da dimensão ${n}`, TEXT_LIMITS.dimensionName);
+      if (name.trim().length === 0) invalid(`O nome da dimensão ${n} é obrigatório.`);
+      const dimensionQuestions = parseQuestions(item.questions, `perguntas da dimensão ${n}`);
+      if (!questionsComplete({ questions: dimensionQuestions })) {
+        invalid(`As perguntas da dimensão ${n} precisam estar completas.`);
+      }
+      return {
+        id: idField(item.id),
+        name,
+        description: textField(item.description, `A descrição da dimensão ${n}`, TEXT_LIMITS.dimensionDescription),
+        questions: dimensionQuestions,
+        resultBands: parseResultBands(item.resultBands, `faixas da dimensão ${n}`),
+      };
     }));
-    return { id: idField(item.id), prompt: textField(item.prompt, `O texto da pergunta ${n}`, TEXT_LIMITS.question), type: item.type, alternatives } as FormDefinition['questions'][number];
-  }));
 
-  const resultBands = uniqueIds(listField(input.resultBands, 'faixas de resultado').map((band, index) => {
-    const item = record(band);
-    const n = index + 1;
-    const { minScore, maxScore } = item;
-    if (!validFiniteOrNull(minScore) || !validFiniteOrNull(maxScore)) invalid(`A faixa ${n} precisa ter números em "De" e "Até".`);
-    for (const [bound, label] of [[minScore, 'De'], [maxScore, 'Até']] as const) {
-      if (bound !== null && (bound < 0 || bound > 100)) invalid(`Na faixa ${n}, "${label}" (${bound}) precisa estar entre 0 e 100%.`);
-    }
-    if (minScore !== null && maxScore !== null && minScore > maxScore) {
-      invalid(`Na faixa ${n}, "De" (${minScore}%) está maior que "Até" (${maxScore}%).`);
-    }
-    return {
-      id: idField(item.id), minScore, maxScore,
-      risk: textField(item.risk, `O resultado da faixa ${n}`, TEXT_LIMITS.risk),
-      description: textField(item.description, `A descrição da faixa ${n}`, TEXT_LIMITS.bandDescription),
-    };
-  }));
-
-  return { schemaVersion: 1, title, description, imageDataUrl, authors, questions, resultBands };
+  const questionCount = questions.length + (dimensions?.reduce((total, dimension) => total + dimension.questions.length, 0) ?? 0);
+  if (questionCount > MAX_ITEMS) invalid(`O formulário pode ter no máximo ${MAX_ITEMS} perguntas.`);
+  return { schemaVersion: 1, title, description, imageDataUrl, authors, questions, resultBands, ...(dimensions === undefined ? {} : { dimensions }) };
 }
 
 export { definitionState };

@@ -140,3 +140,30 @@ test('mapeador público restringe campos extras também na definição aninhada'
   assert.deepEqual(Object.keys(mapped.definition.questions[0].alternatives[0]), ['id', 'label', 'score']);
   assert.deepEqual(Object.keys(mapped.definition.resultBands[0]), ['id', 'minScore', 'maxScore', 'risk', 'description']);
 });
+
+test('mapeador projeta dimensões com a mesma allowlist do escopo legado', () => {
+  const mapped = toPublicFormDetail({ ...publicDetail, definition: {
+    ...definition,
+    dimensions: [{
+      id: 'dim-1', name: 'Sintomas', description: 'Descrição',
+      questions: [{ id: 'q-1', prompt: 'Pergunta', type: 'two-options', alternatives: [
+        { id: 'a-1', label: 'Não', score: 0 }, { id: 'a-2', label: 'Sim', score: 1 },
+      ] }],
+      resultBands: [{ id: 'b-1', minScore: 0, maxScore: 100, risk: 'Baixo', description: '' }],
+    }],
+  } });
+
+  assert.deepEqual(Object.keys(mapped.definition), ['schemaVersion', 'title', 'description', 'imageDataUrl', 'authors', 'questions', 'resultBands', 'dimensions']);
+  assert.deepEqual(mapped.definition.dimensions, [{
+    id: 'dim-1', name: 'Sintomas', description: 'Descrição',
+    questions: [{ id: 'q-1', prompt: 'Pergunta', type: 'two-options', alternatives: [
+      { id: 'a-1', label: 'Não', score: 0 }, { id: 'a-2', label: 'Sim', score: 1 },
+    ] }],
+    resultBands: [{ id: 'b-1', minScore: 0, maxScore: 100, risk: 'Baixo', description: '' }],
+  }]);
+});
+
+test('mapeador preserva dimensões explicitamente vazias', () => {
+  const mapped = toPublicFormDetail({ ...publicDetail, definition: { ...definition, dimensions: [] } });
+  assert.deepEqual(mapped.definition.dimensions, []);
+});

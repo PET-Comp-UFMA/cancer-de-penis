@@ -69,7 +69,11 @@ export default function FormQuestionnaire({ form, publishedRevision }: FormQuest
   const [currentIndex, setCurrentIndex] = useState(0);
   const questionHeadingRef = useRef<HTMLHeadingElement>(null);
   const submissionRef = useRef(createEvaluationSubmissionController());
-  const [answers, setAnswers] = useState<Answer[]>(() => Array.from({ length: form.questions.length }, () => null));
+  const questions = [
+    ...form.questions.map((question) => ({ question, dimension: undefined })),
+    ...(form.dimensions ?? []).flatMap((dimension) => dimension.questions.map((question) => ({ question, dimension }))),
+  ];
+  const [answers, setAnswers] = useState<Answer[]>(() => Array.from({ length: questions.length }, () => null));
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => { questionHeadingRef.current?.focus(); }, [currentIndex]);
@@ -94,16 +98,17 @@ export default function FormQuestionnaire({ form, publishedRevision }: FormQuest
     "Sair do questionário? Suas respostas não são salvas e você vai precisar responder tudo de novo.",
   );
 
-  if (form.questionnaireStatus !== "ready" || form.questions.length === 0) {
+  const entry = questions[currentIndex];
+  if (form.questionnaireStatus !== "ready" || !entry) {
     return <Box sx={{ width: "100%", maxWidth: 640, mx: "auto", py: 4 }}>
       <Alert severity="info">Este formulário ainda não possui um questionário publicado.</Alert>
       <Button href={getFormBasePath(form)} variant="outlined" sx={{ mt: 3, borderColor: "#015D67", color: "#015D67", textTransform: "none" }}>Voltar à avaliação</Button>
     </Box>;
   }
 
-  const question = form.questions[currentIndex];
-  const selectedAnswer = answers[currentIndex];
-  const isLastQuestion = currentIndex === form.questions.length - 1;
+  const { question, dimension } = entry;
+  const selectedAnswer = answers[currentIndex] ?? null;
+  const isLastQuestion = currentIndex === questions.length - 1;
   const isLikert = question.answerType === "likert";
   const options = question.options ?? [];
 
@@ -117,7 +122,10 @@ export default function FormQuestionnaire({ form, publishedRevision }: FormQuest
     if (isLastQuestion) {
       const requestId = submissionRef.current.begin();
       setIsSubmitting(true);
-      const scoreAnswers = form.questions.map((q, index) => ({ questionId: q.id, optionId: (index === currentIndex ? selectedAnswer : answers[index]) as string }));
+      const scoreAnswers = questions.flatMap(({ question, dimension }, index) => {
+        const optionId = answers[index];
+        return optionId === null ? [] : [{ questionId: question.id, optionId, ...(dimension ? { dimensionId: dimension.id } : {}) }];
+      });
       try {
         const result = await evaluatePublishedForm({ catalogKey: form.catalogKey, publishedRevision, answers: scoreAnswers });
         if (!submissionRef.current.canCommit(requestId)) return;
@@ -136,8 +144,9 @@ export default function FormQuestionnaire({ form, publishedRevision }: FormQuest
   }
 
   return <><Box sx={{ width: "100%", maxWidth: 824, mx: "auto" }}>
-    <QuestionProgress currentIndex={currentIndex} total={form.questions.length} />
+    <QuestionProgress currentIndex={currentIndex} total={questions.length} />
     <Box sx={{ mt: { xs: 4, md: 5 } }}>
+      {dimension && <Typography sx={{ color: "#015D67", fontWeight: 700, mb: 1.5 }}>{dimension.name}</Typography>}
       <Typography component="p" sx={{ color: "#1F6C75", fontSize: 24, lineHeight: 1.1, fontWeight: 700, mb: 1.25 }}>{currentIndex + 1}.</Typography>
       <Typography component="h2" ref={questionHeadingRef} tabIndex={-1} aria-live="polite" sx={{ color: "#015D67", fontSize: { xs: 20, md: 24 }, lineHeight: 1.35, fontWeight: 400 }}>{question.prompt}</Typography>
     </Box>
