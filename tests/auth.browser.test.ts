@@ -412,8 +412,9 @@ test('browser: admin entry, help navigation, required password change and mobile
       await expect(page.getByRole('heading', { name: 'Pergunta de teste 1', exact: true })).toBeVisible();
       await page.getByRole('radio', { name: 'Primeira opção', exact: true }).check();
       await page.getByRole('button', { name: 'Finalizar', exact: true }).click();
-      await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(questionOrder);
+      await expect(page.getByRole('heading', { name: `1. ${questionOrder[0]}`, exact: true })).toBeVisible();
       await expect(page.getByRole('img', { name: '100% da pontuação', exact: true })).toBeVisible();
+      await page.getByRole('navigation', { name: 'Resultados por domínio' }).getByRole('button', { name: `2. ${questionOrder[1]}`, exact: true }).click();
       await expect(page.getByRole('img', { name: '0% da pontuação', exact: true })).toBeVisible();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
       assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
