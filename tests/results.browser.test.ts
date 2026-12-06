@@ -15,6 +15,7 @@ test('results: proportional arc, domain navigation, configured legend and respon
   await fs.mkdir(path.join(fixture, 'src', 'pages'), { recursive: true });
   await fs.copyFile(path.join(root, 'src', 'pages', '_app.tsx'), path.join(fixture, 'src', 'pages', '_app.tsx'));
   await fs.copyFile(path.join(root, 'tests', 'fixtures', 'results-preview.tsx'), path.join(fixture, 'src', 'pages', 'index.tsx'));
+  await fs.copyFile(path.join(root, 'tests', 'fixtures', 'admin-results-preview.tsx'), path.join(fixture, 'src', 'pages', 'admin-editor.tsx'));
   await fs.cp(path.join(root, 'public'), path.join(fixture, 'public'), { recursive: true });
   await fs.copyFile(path.join(root, 'package.json'), path.join(fixture, 'package.json'));
   await fs.copyFile(path.join(root, 'tsconfig.json'), path.join(fixture, 'tsconfig.json'));
@@ -94,7 +95,55 @@ test('results: proportional arc, domain navigation, configured legend and respon
     await expect(page.getByText('Este formulário foi atualizado após o cálculo.', { exact: false })).toBeVisible();
     await expect(fill).toHaveCount(0);
     await expect(nav).toHaveCount(0);
+    await page.reload();
+    await page.getByRole('button', { name: 'Simular cor personalizada', exact: true }).click();
+    await expect(fill).toHaveAttribute('stroke', '#663399');
+    await expect(page.getByTestId('band-color-swatch').first()).toHaveCSS('background-color', 'rgb(102, 51, 153)');
+    await page.screenshot({ path: path.join(root, '.auth-test', 'results-custom-color.png'), fullPage: true });
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+
+    // Exercise the real editor with an isolated in-memory API, without external accounts or database.
+    let stored = {
+      id: 'color-form', catalogKey: 'cores', title: 'Teste de cores', description: '', status: 'unpublished', definitionState: 'incomplete',
+      revision: 1, everPublished: false, createdAt: '2026-12-06T00:00:00Z', updatedAt: '2026-12-06T00:00:00Z',
+      definition: {
+        schemaVersion: 1, title: 'Teste de cores', description: '', authors: [], imageDataUrl: null, questions: [], resultBands: [],
+        dimensions: [{ id: 'color-domain', name: 'Domínio de teste', description: '', questions: [{ id: 'question', prompt: 'Pergunta de teste', type: 'two-options', alternatives: [{ id: 'a', label: 'Sim', score: 1 }, { id: 'b', label: 'Não', score: 0 }] }], resultBands: [] as Array<{ id: string; minScore: number; maxScore: number; risk: string; description: string; color?: string }> }],
+      },
+    };
+    await page.route('**/api/auth/session', (route) => route.fulfill({ json: { user: { id: 'test-admin', username: 'Admin de teste', roles: ['admin'] }, mustChangePassword: false, csrfToken: 'test-token' } }));
+    await page.route('**/api/formularios/color-form', async (route) => {
+      if (route.request().method() === 'PATCH') {
+        const payload = route.request().postDataJSON();
+        stored = { ...stored, revision: stored.revision + 1, definition: payload.definition };
+      }
+      await route.fulfill({ json: stored });
+    });
+    await page.setViewportSize({ width: 1440, height: 1100 });
+    await page.goto(`${base}/admin-editor`);
+    const next = page.getByRole('button', { name: 'Próxima Etapa', exact: true });
+    await next.click();
+    await next.click();
+    await next.click();
+    await page.getByRole('button', { name: 'Preencher faixas padrão (Baixo/Médio/Alto)', exact: true }).click();
+    const colors = page.locator('input[type="color"]');
+    await expect(colors).toHaveCount(3);
+    assert.deepEqual(await colors.evaluateAll((nodes) => nodes.map((node) => (node as HTMLInputElement).value)), ['#015d67', '#ffee8d', '#ff535b']);
+    await colors.first().fill('#663399');
+    await page.getByTestId('save-form').click();
+    await expect(page.getByText('Alterações salvas.', { exact: true })).toBeVisible();
+    assert.equal(stored.definition.dimensions[0].resultBands[0].color, '#663399');
+    await page.screenshot({ path: path.join(root, '.auth-test', 'admin-result-colors-desktop.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(root, '.auth-test', 'admin-result-colors-mobile.png'), fullPage: true });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.reload();
+    await next.click(); await next.click(); await next.click();
+    await expect(colors.first()).toHaveValue('#663399');
+    stored = { ...stored, status: 'published', definitionState: 'complete' };
+    await page.reload();
+    await next.click(); await next.click(); await next.click();
+    await expect(colors.first()).toBeDisabled();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

@@ -125,5 +125,6 @@ function mapResultBands(resultBands: FormDefinition['resultBands']): FormDefinit
     maxScore: band.maxScore,
     risk: band.risk,
     description: band.description,
+    ...(band.color === undefined ? {} : { color: band.color }),
   }));
 }

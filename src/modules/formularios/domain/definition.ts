@@ -2,6 +2,7 @@ import { isValidAuthorName } from './author-name';
 import { definitionState, questionsComplete } from './completeness';
 import { TEXT_LIMITS } from './limits';
 import type { FormDefinition } from './types';
+import { isResultBandColor } from '@/shared/lib/result-band-color';
 
 const MAX_ITEMS = 500;
 const MAX_IMAGE_DATA_URL_LENGTH = 3_000_000;
@@ -106,10 +107,12 @@ function parseResultBands(value: unknown, label: string): FormDefinition['result
     if (minScore !== null && maxScore !== null && minScore > maxScore) {
       invalid(`Na faixa ${n}, "De" (${minScore}%) está maior que "Até" (${maxScore}%).`);
     }
+    if (item.color !== undefined && !isResultBandColor(item.color)) invalid(`A cor da faixa ${n} precisa estar no formato #RRGGBB.`);
     return {
       id: idField(item.id), minScore, maxScore,
       risk: textField(item.risk, `O resultado da faixa ${n}`, TEXT_LIMITS.risk),
       description: textField(item.description, `A descrição da faixa ${n}`, TEXT_LIMITS.bandDescription),
+      ...(item.color === undefined ? {} : { color: item.color.toUpperCase() }),
     };
   }));
 }

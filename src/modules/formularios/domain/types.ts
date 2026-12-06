@@ -33,6 +33,7 @@ export type FormResultBand = {
   maxScore: number | null;
   risk: string;
   description: string;
+  color?: string;
 };
 
 export type FormDimension = {

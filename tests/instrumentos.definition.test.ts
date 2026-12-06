@@ -6,11 +6,23 @@ import { definitionState } from '../src/modules/formularios/application/service'
 import type { FormDefinition as EditableFormDefinition } from '../src/modules/formularios/domain/types';
 import { officialInstruments } from '../scripts/instrumentos-oficiais';
 import { workAuthors } from '../src/modules/autores/domain/authors';
+import { getDefaultResultBandColor, RESULT_BAND_COLORS } from '../src/shared/lib/result-band-color';
 
 function instrument(catalogKey: string) {
   const found = officialInstruments().find((item) => item.catalogKey === catalogKey)!;
   return { editable: found.definition, definition: toPublicDefinition({ catalogKey, title: found.definition.title, description: found.definition.description, definition: found.definition }) };
 }
+
+test('defaults de cor reconhecem formas masculinas e femininas legadas', () => {
+  assert.equal(getDefaultResultBandColor('Risco Baixo'), RESULT_BAND_COLORS.low);
+  assert.equal(getDefaultResultBandColor('Risco BAIXA'), RESULT_BAND_COLORS.low);
+  assert.equal(getDefaultResultBandColor('Risco Médio'), RESULT_BAND_COLORS.medium);
+  assert.equal(getDefaultResultBandColor('Risco MEDIA'), RESULT_BAND_COLORS.medium);
+  assert.equal(getDefaultResultBandColor('Risco Alto'), RESULT_BAND_COLORS.high);
+  assert.equal(getDefaultResultBandColor('Risco ALTA'), RESULT_BAND_COLORS.high);
+  assert.equal(getDefaultResultBandColor('moderado'), RESULT_BAND_COLORS.neutral);
+  assert.equal(getDefaultResultBandColor('low'), RESULT_BAND_COLORS.neutral);
+});
 
 test('instrumentos oficiais são formulários comuns completos e publicáveis', () => {
   for (const { definition } of officialInstruments()) {
@@ -179,4 +191,17 @@ test('published domains retain their own questions and bands', () => {
   assert.equal(definition.dimensions?.[0]?.name, 'Domínio de teste');
   assert.equal(definition.dimensions?.[0]?.questions[0]?.answerType, 'single-choice');
   assert.deepEqual(definition.dimensions?.[0]?.resultBands, editable.resultBands);
+});
+
+test('public definition preserves optional band colors in general and domains', () => {
+  const { editable } = instrument('PENRISK');
+  const definition = toPublicDefinition({
+    catalogKey: 'cores', title: editable.title, description: editable.description,
+    definition: { ...editable, resultBands: [{ ...editable.resultBands[0], color: '#015D67' }], dimensions: [{
+      id: 'd1', name: 'D1', description: '', questions: editable.questions,
+      resultBands: [{ ...editable.resultBands[0], color: '#FFEE8D' }],
+    }] },
+  });
+  assert.equal(definition.resultBands[0].color, '#015D67');
+  assert.equal(definition.dimensions?.[0].resultBands[0].color, '#FFEE8D');
 });

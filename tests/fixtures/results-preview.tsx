@@ -33,6 +33,11 @@ export default function ResultsPreview() {
       setForm(definition);
     }
   }
+  function showCustomColor() {
+    const custom = { ...definition, dimensions: definition.dimensions!.map((domain) => ({ ...domain, resultBands: domain.resultBands.map((band) => ({ ...band, color: '#663399' })) })) };
+    publishResult('exemplo', { publishedRevision: 1, general: null, dimensions: custom.dimensions.map((domain) => ({ id: domain.id, name: domain.name, description: '', score: 2, percentage: 2, band: domain.resultBands[0] })) });
+    setForm(custom);
+  }
   if (form) return <FormResult form={form} publishedRevision={revision} />;
   return <Stack sx={{ p: 3 }} spacing={2}>
     <Button onClick={() => show([2, 56, 96])}>Simular Figma</Button>
@@ -40,5 +45,6 @@ export default function ResultsPreview() {
     <Button onClick={() => show([], true)}>Simular legado</Button>
     <Button onClick={() => setForm(definition)}>Sem respostas</Button>
     <Button onClick={() => { show([2, 56, 96]); setRevision(2); }}>Simular republicação</Button>
+    <Button onClick={showCustomColor}>Simular cor personalizada</Button>
   </Stack>;
 }

@@ -1,6 +1,6 @@
 import type { EvaluationSnapshotResultBand } from './types';
 type ScoringQuestion = { id: string; options?: readonly { id: string; score: number | null }[] };
-type ScoringBand = { id: string; minScore: number | null; maxScore: number | null; risk: string; description: string };
+type ScoringBand = { id: string; minScore: number | null; maxScore: number | null; risk: string; description: string; color?: string };
 type ScoringForm = { questions: readonly ScoringQuestion[]; resultBands: readonly ScoringBand[] };
 export type ScoreAnswer = { questionId: string; optionId: string };
 export type ScoreResult = { score: number; band: EvaluationSnapshotResultBand; percentage: number };

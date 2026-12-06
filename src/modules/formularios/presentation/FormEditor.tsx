@@ -28,6 +28,7 @@ import type { AuthUser } from "@/modules/auth/presentation/api";
 import { getSession, logout } from "@/modules/auth/presentation/api";
 import { AdminHeader } from "@/modules/admin/presentation/AdminChrome";
 import { useLeaveGuard } from "@/shared/hooks/useLeaveGuard";
+import { getDefaultResultBandColor, RESULT_BAND_COLORS } from "@/shared/lib/result-band-color";
 import {
   createForm,
   duplicateForm,
@@ -80,9 +81,9 @@ const emptyQuestion = (type: FormQuestionType) => ({
 // até 33% Baixo, 34–66% Médio, acima de 66% Alto — orientação do responsável
 // clínico. minScore/maxScore são percentuais (0–100), não pontuação bruta.
 const standardResultBands = () => [
-  { id: id("band"), minScore: 0, maxScore: 33, risk: "Risco Baixo", description: "" },
-  { id: id("band"), minScore: 34, maxScore: 66, risk: "Risco Médio", description: "" },
-  { id: id("band"), minScore: 67, maxScore: 100, risk: "Risco Alto", description: "" },
+  { id: id("band"), minScore: 0, maxScore: 33, risk: "Risco Baixo", description: "", color: RESULT_BAND_COLORS.low },
+  { id: id("band"), minScore: 34, maxScore: 66, risk: "Risco Médio", description: "", color: RESULT_BAND_COLORS.medium },
+  { id: id("band"), minScore: 67, maxScore: 100, risk: "Risco Alto", description: "", color: RESULT_BAND_COLORS.high },
 ];
 const emptyDefinition = (): FormDefinition => ({
   schemaVersion: 1,
@@ -689,7 +690,7 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
           <Button
             data-testid="add-band"
             disabled={readOnly || !activeScope}
-            onClick={() => updateScope((scope) => ({ resultBands: [...scope.resultBands, { id: id("band"), minScore: null, maxScore: null, risk: "", description: "" }] }))}
+            onClick={() => updateScope((scope) => ({ resultBands: [...scope.resultBands, { id: id("band"), minScore: null, maxScore: null, risk: "", description: "", color: RESULT_BAND_COLORS.neutral }] }))}
             startIcon={<AddRoundedIcon />}
             sx={{ bgcolor: GREEN, color: "#fff", flexShrink: 0, px: 2.25, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}
           >
@@ -705,18 +706,20 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
             <Typography sx={{ color: "error.main", fontSize: 13, mb: 2 }}>As faixas devem cobrir de 0 a 100%, sem lacunas ou sobreposições.</Typography>
           )}
           {resultBands.length > 0 && (
-            <Box sx={{ display: { xs: "none", md: "grid" }, gap: 1.5, gridTemplateColumns: "minmax(190px, 1fr) minmax(160px, .8fr) minmax(260px, 1.5fr) 48px", mb: 1, px: 1.5 }}>
+            <Box sx={{ display: { xs: "none", lg: "grid" }, gap: 1.5, gridTemplateColumns: "minmax(180px, 1fr) minmax(140px, .8fr) minmax(180px, 1.4fr) 112px 48px", mb: 1, px: 2 }}>
               <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Faixa (%)</Typography>
               <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Resultado</Typography>
               <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Descrição</Typography>
+              <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Cor</Typography>
               <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Ações</Typography>
             </Box>
           )}
           <Stack spacing={1.5}>
             {resultBands.map((band, index) => {
               const errors = readOnly ? undefined : bandFieldErrors(band);
+              const bandColor = band.color ?? getDefaultResultBandColor(band.risk);
               return (
-                <Box data-testid="result-band" key={band.id} sx={{ border: `1px solid ${BORDER}`, borderRadius: "6px", display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "minmax(190px, 1fr) minmax(160px, .8fr) minmax(260px, 1.5fr) 48px" }, p: { xs: 1.5, sm: 2 } }}>
+                <Box data-testid="result-band" key={band.id} sx={{ border: `1px solid ${BORDER}`, borderRadius: "6px", display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(180px, 1fr) minmax(140px, .8fr) minmax(180px, 1.4fr) 112px 48px" }, p: { xs: 1.5, sm: 2 } }}>
                   <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
                     <TextField
                       disabled={readOnly}
@@ -743,6 +746,17 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
                   </Box>
                   <Input disabled={readOnly} label="Resultado/Risco" maxLength={TEXT_LIMITS.risk} errorMessage={errors?.risk} onChange={(value) => updateBand(band.id, { risk: value })} value={band.risk} />
                   <Input disabled={readOnly} label="Descrição (opcional)" maxLength={TEXT_LIMITS.bandDescription} multiline onChange={(value) => updateBand(band.id, { description: value })} value={band.description} />
+                  <TextField
+                    disabled={readOnly}
+                    label="Cor"
+                    type="color"
+                    size="small"
+                    value={bandColor}
+                    onChange={(event) => updateBand(band.id, { color: event.target.value.toUpperCase() })}
+                    helperText={bandColor.toUpperCase()}
+                    slotProps={{ htmlInput: { "aria-label": `Cor da faixa ${index + 1}`, style: { cursor: readOnly ? "default" : "pointer", minHeight: 23, padding: "8px" } }, inputLabel: { shrink: true } }}
+                    sx={{ width: 112, maxWidth: "100%" }}
+                  />
                   <IconButton aria-label={`Excluir faixa ${index + 1}`} disabled={readOnly} onClick={() => updateScope((scope) => ({ resultBands: scope.resultBands.filter((item) => item.id !== band.id) }))} sx={{ alignSelf: { xs: "flex-start", md: "center" }, color: TEXT, justifySelf: { xs: "flex-start", md: "center" } }}><DeleteOutlineRoundedIcon /></IconButton>
                 </Box>
               );

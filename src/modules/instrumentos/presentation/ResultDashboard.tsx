@@ -23,7 +23,7 @@ export default function ResultDashboard({ domains, evaluationPath }: { domains: 
   if (!selected) return null;
 
   const index = domains.indexOf(selected);
-  const appearance = getBandAppearance(selected.band.risk);
+  const appearance = getBandAppearance(selected.band.risk, selected.band.color);
   const bands = [...selected.resultBands].sort((a, b) => (a.minScore ?? 0) - (b.minScore ?? 0));
   const arrow = (offset: -1 | 1) => {
     const target = domains[index + offset];
@@ -69,7 +69,7 @@ export default function ResultDashboard({ domains, evaluationPath }: { domains: 
           <Stack component="ul" spacing={1.25} sx={{ m: 0, p: 0, listStyle: "none" }}>
             {bands.map((band) => (
               <Box component="li" key={band.id} sx={{ display: "grid", gridTemplateColumns: "14px minmax(0, 1fr) auto", gap: 1, alignItems: "center", color: "#475763", fontSize: 13, fontWeight: band.id === selected.band.id ? 700 : 400 }}>
-                <Box aria-hidden="true" sx={{ width: 14, height: 14, borderRadius: "3px", bgcolor: getBandAppearance(band.risk).fill, border: "1px solid #667085" }} />
+                <Box aria-hidden="true" data-testid="band-color-swatch" sx={{ width: 14, height: 14, borderRadius: "3px", bgcolor: getBandAppearance(band.risk, band.color).fill, border: "1px solid #667085" }} />
                 <span>{band.risk}</span>
                 <span>{band.minScore}–{band.maxScore}%</span>
               </Box>

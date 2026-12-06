@@ -14,6 +14,7 @@ export type FormResultBand = {
   maxScore: number | null;
   risk: string;
   description: string;
+  color?: string;
 };
 
 export type FormDimension = {
@@ -88,8 +89,8 @@ function projectQuestion(question: EditableFormDefinition["questions"][number]):
 }
 
 function projectBand(band: EditableFormDefinition["resultBands"][number]): FormResultBand {
-  const { id, minScore, maxScore, risk, description } = band;
-  return { id, minScore, maxScore, risk, description };
+  const { id, minScore, maxScore, risk, description, color } = band;
+  return { id, minScore, maxScore, risk, description, ...(color === undefined ? {} : { color }) };
 }
 
 export function toPublicDefinition(value: {

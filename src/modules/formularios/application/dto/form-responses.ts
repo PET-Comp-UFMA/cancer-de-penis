@@ -7,7 +7,7 @@ type FormQuestionResponse = {
   alternatives: Array<{ id: string; label: string; score: number | null }>;
 };
 
-type FormResultBandResponse = { id: string; minScore: number | null; maxScore: number | null; risk: string; description: string };
+type FormResultBandResponse = { id: string; minScore: number | null; maxScore: number | null; risk: string; description: string; color?: string };
 
 export type FormDimensionResponse = {
   id: string;

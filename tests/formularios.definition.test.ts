@@ -203,3 +203,15 @@ test("cada campo de texto tem um limite de caracteres", () => {
   longRisk.resultBands[0].risk = "r".repeat(TEXT_LIMITS.risk + 1);
   assert.match(reason(longRisk) ?? "", /^O resultado da faixa 1 passou do limite/);
 });
+
+test('valida e canonicaliza a cor opcional das faixas', () => {
+  const definition = completeDefinition();
+  definition.resultBands[0].color = '#aBc123';
+  assert.equal(validateFormDefinition(definition).resultBands[0].color, '#ABC123');
+
+  for (const color of [null, '#abc12', '#abcd1', 'red', 'javascript:alert(1)', 123]) {
+    const source = completeDefinition();
+    assert.throws(() => validateFormDefinition({ ...source, resultBands: [{ ...source.resultBands[0], color }] }), /FORM_INVALID_DEFINITION/);
+  }
+  assert.equal('color' in validateFormDefinition(completeDefinition()).resultBands[0], false);
+});

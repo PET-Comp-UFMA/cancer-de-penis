@@ -43,3 +43,12 @@ test('getBandAppearance uses neutral colors for unknown or custom labels', () =>
   assert.deepEqual(getBandAppearance('custom'), neutral);
   assert.deepEqual(getBandAppearance('alto risco'), { fill: '#FF535B', background: '#FF9496', border: '#D53B43' });
 });
+
+test('configured color overrides the label and keeps the interpretation background pale', () => {
+  const custom = getBandAppearance('Risco alto', '#663399');
+  assert.equal(custom.fill, '#663399');
+  assert.equal(custom.border, '#663399');
+  assert.equal(custom.background, '#e8e0f0');
+  assert.equal(getBandAppearance('Rótulo personalizado', '#ffee8d').fill, '#FFEE8D');
+  assert.deepEqual(getBandAppearance('Risco baixo', 'red'), getBandAppearance('Risco baixo'));
+});
