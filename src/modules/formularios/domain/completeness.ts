@@ -1,9 +1,12 @@
 import type { FormDefinition } from './types';
+import { resultBandBoundsComplete } from '@/shared/lib/result-bands';
+import { rawScoreScaleAvailable, scoreScaleAvailable } from '@/shared/lib/score-scale';
+import { getResultDisplay, type ResultDisplay } from '@/shared/lib/result-display';
 
 // Shared by the server (definition_state, publish gate) and the editor
 // (step checkmarks, publish button), so both always agree on "publishable".
 
-export function questionsComplete(definition: Pick<FormDefinition, 'questions'>): boolean {
+export function questionsComplete(definition: Pick<FormDefinition, 'questions'>, resultDisplay?: ResultDisplay): boolean {
   return definition.questions.length > 0
     && definition.questions.every((question) => {
       const minimum = question.type === 'likert' ? 3 : 2;
@@ -12,42 +15,37 @@ export function questionsComplete(definition: Pick<FormDefinition, 'questions'>)
         && question.alternatives.every((alternative) => alternative.label.trim().length > 0
           && alternative.score !== null
           && Number.isFinite(alternative.score));
-    });
+    })
+    && (getResultDisplay(resultDisplay) === 'score'
+      ? rawScoreScaleAvailable(definition.questions.map((question) => question.alternatives.map((alternative) => alternative.score)))
+      : scoreScaleAvailable(definition.questions.map((question) => question.alternatives.map((alternative) => alternative.score))));
 }
 
-// Bands are a percentage of the producible score range (0–100, closed on
-// both ends — see the FormResultBand comment in types.ts). The scoring engine
-// only produces whole-number percentages, so adjacent bands must be exactly one
-// point apart (e.g. [0,33] then [34,66]) and together span 0 to 100.
+// Integer cutoffs partition the full real-valued percentage scale:
+// [0, first cutoff], (first cutoff, next cutoff], ..., (last cutoff, 100].
 export function resultBandsComplete(definition: Pick<FormDefinition, 'resultBands'>): boolean {
   const bands = definition.resultBands;
-  if (bands.length === 0 || !bands.every((band) => band.risk.trim().length > 0
-    && band.minScore !== null && band.maxScore !== null
-    && Number.isFinite(band.minScore) && Number.isFinite(band.maxScore)
-    && band.minScore <= band.maxScore)) return false;
-  const sorted = [...bands].sort((a, b) => (a.minScore as number) - (b.minScore as number));
-  for (let index = 0; index < sorted.length - 1; index += 1) {
-    if ((sorted[index].maxScore as number) + 1 !== sorted[index + 1].minScore) return false;
-  }
-  return sorted[0].minScore === 0 && sorted[sorted.length - 1].maxScore === 100;
+  return bands.every((band) => band.risk.trim().length > 0)
+    && resultBandBoundsComplete(bands);
 }
 
 function scopeComplete(
   questions: FormDefinition['questions'],
   resultBands: FormDefinition['resultBands'],
+  resultDisplay?: ResultDisplay,
 ): boolean {
   return questions.length > 0
-    && questionsComplete({ questions })
-    && resultBandsComplete({ resultBands });
+    && questionsComplete({ questions }, resultDisplay)
+    && (getResultDisplay(resultDisplay) === 'score' || resultBandsComplete({ resultBands }));
 }
 
 export function definitionState(definition: FormDefinition): 'incomplete' | 'complete' {
   const dimensions = definition.dimensions ?? [];
-  const generalIsEmpty = definition.questions.length === 0 && definition.resultBands.length === 0;
-  const generalComplete = generalIsEmpty || scopeComplete(definition.questions, definition.resultBands);
+  const generalIsEmpty = definition.questions.length === 0;
+  const generalComplete = generalIsEmpty || scopeComplete(definition.questions, definition.resultBands, definition.resultDisplay);
   const dimensionsComplete = dimensions.length > 0 && dimensions.every((dimension) => dimension.name.trim().length > 0
-    && scopeComplete(dimension.questions, dimension.resultBands));
-  const hasScorableScope = dimensions.length > 0 ? dimensionsComplete : scopeComplete(definition.questions, definition.resultBands);
+    && scopeComplete(dimension.questions, dimension.resultBands, definition.resultDisplay));
+  const hasScorableScope = dimensions.length > 0 ? dimensionsComplete : scopeComplete(definition.questions, definition.resultBands, definition.resultDisplay);
   return definition.title.trim().length > 0 && generalComplete && hasScorableScope
     ? 'complete'
     : 'incomplete';

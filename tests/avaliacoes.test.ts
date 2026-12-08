@@ -99,5 +99,8 @@ test('publica e retorna a cor da faixa selecionada em dimensão', async () => {
   const published = toPublishedEvaluationSnapshot(form);
   assert.equal(published.dimensions?.[0].resultBands[0].color, '#FF535B');
   const result = await createEvaluatePublishedForm({ read: async () => published })({ catalogKey: 'COR', publishedRevision: 1, answers: [{ dimensionId: 'd1', questionId: 'q1', optionId: 'yes' }] as never });
-  if ('dimensions' in result) assert.equal(result.dimensions[0].band.color, '#FF535B');
+  if ('dimensions' in result) {
+    assert.ok(result.dimensions[0].band);
+    assert.equal(result.dimensions[0].band.color, '#FF535B');
+  }
 });

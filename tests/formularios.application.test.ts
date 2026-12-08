@@ -84,6 +84,14 @@ test('createFormApplication usa as dependências injetadas para leitura administ
 
 test('createFormApplication encaminha criação, leitura, salvamento, publicação, despublicação, duplicação e exclusão', async () => {
   const { repository, calls } = observableRepository();
+  const read = repository.getOwned;
+  repository.getOwned = async (...args) => ({ ...(await read(...args)), definition: {
+    ...definition,
+    questions: [{ id: 'q', prompt: 'Pergunta', type: 'two-options', alternatives: [
+      { id: 'no', label: 'Não', score: 0 }, { id: 'yes', label: 'Sim', score: 1 },
+    ] }],
+    resultBands: [{ id: 'b', minScore: 0, maxScore: 100, risk: 'Resultado', description: '' }],
+  } });
   const application = createFormApplication({ formRepository: repository, publishedFormReader: fakePublishedReader() });
 
   await application.createOwnedForm(ownerId, definition);

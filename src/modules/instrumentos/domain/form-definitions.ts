@@ -1,5 +1,7 @@
 import { workAuthors, type Author } from "@/modules/autores/domain/authors";
 import type { FormDefinition as EditableFormDefinition } from "@/modules/formularios/domain/types";
+import { continuousResultBands } from "@/shared/lib/result-bands";
+import type { ResultDisplay } from "@/shared/lib/result-display";
 
 export type FormQuestion = {
   id: string;
@@ -34,6 +36,7 @@ export type FormDefinition = {
   authors: readonly Author[];
   questions: readonly FormQuestion[];
   resultBands: readonly FormResultBand[];
+  resultDisplay?: ResultDisplay;
   dimensions?: readonly FormDimension[];
   questionnaireStatus: "ready" | "pending";
 };
@@ -58,7 +61,36 @@ export function getFormResultPath(form: Pick<FormDefinition, "slug">) {
   return `${getFormBasePath(form)}/resultado`;
 }
 
+const legacyOfficialAuthorNames = [
+  "Francisco Alípio de Oliveira Santiago",
+  "Lucivalda Viegas de Almeida",
+  "Leticia Padilha Mendes",
+  "Mariana Campos de Castro Ferreira",
+  "Vinicio dos Santos Barros",
+  "Plinio da Cunha Leal",
+];
 const demoAuthorNames = new Set(["Chriss Taylor", "Jonshon Aliven", "Trikien Munaska", "Khabian Jerry"]);
+
+function normalizeAuthorName(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase();
+}
+
+function isLegacyOfficialRoster(authors: EditableFormDefinition["authors"]) {
+  if (authors.length !== legacyOfficialAuthorNames.length || authors.some((author) => author.institution !== "")) return false;
+  const names = new Set(authors.map((author) => normalizeAuthorName(author.name)));
+  return names.size === legacyOfficialAuthorNames.length
+    && legacyOfficialAuthorNames.every((name) => names.has(normalizeAuthorName(name)));
+}
+
+function replaceLegacyOfficialAuthors(authors: EditableFormDefinition["authors"]): readonly Author[] {
+  return workAuthors.map((profile) => {
+    const legacyAuthor = authors.find((author) => normalizeAuthorName(author.name) === normalizeAuthorName(profile.name));
+    return {
+      ...profile,
+      ...(legacyAuthor?.imageDataUrl ? { image: legacyAuthor.imageDataUrl } : {}),
+    };
+  });
+}
 
 function getPublicAuthors(catalogKey: string, authors: EditableFormDefinition["authors"]): readonly Author[] {
   const slug = normalizeFormSlug(catalogKey);
@@ -68,8 +100,11 @@ function getPublicAuthors(catalogKey: string, authors: EditableFormDefinition["a
     const hasDemoAuthors = authors.every((author) => demoAuthorNames.has(author.name) && author.institution === "Internal Medicine");
     if (hasDemoAuthors) return workAuthors;
   }
+  if (isOfficial && isLegacyOfficialRoster(authors)) return replaceLegacyOfficialAuthors(authors);
   return authors.map((author) => {
-    const position = isOfficial ? workAuthors.find((profile) => profile.name === author.name)?.imagePosition : undefined;
+    const position = isOfficial
+      ? workAuthors.find((profile) => normalizeAuthorName(profile.name) === normalizeAuthorName(author.name))?.imagePosition
+      : undefined;
     return {
       name: author.name,
       ...(author.institution ? { specialty: author.institution } : {}),
@@ -105,7 +140,7 @@ export function toPublicDefinition(value: {
     name,
     description,
     questions: questions.map(projectQuestion),
-    resultBands: resultBands.map(projectBand),
+    resultBands: (definition.resultDisplay === 'score' ? resultBands : continuousResultBands(resultBands)).map(projectBand),
   }));
   return {
     slug: normalizeFormSlug(value.catalogKey),
@@ -115,8 +150,9 @@ export function toPublicDefinition(value: {
     heroImage: definition.imageDataUrl || "/rounded.svg",
     authors: getPublicAuthors(value.catalogKey, definition.authors),
     questions: definition.questions.map(projectQuestion),
-    resultBands: definition.resultBands.map(projectBand),
+    resultBands: (definition.resultDisplay === 'score' ? definition.resultBands : continuousResultBands(definition.resultBands)).map(projectBand),
     ...(dimensions?.length ? { dimensions } : {}),
+    ...(definition.resultDisplay === undefined ? {} : { resultDisplay: definition.resultDisplay }),
     questionnaireStatus: definition.questions.length > 0 || dimensions?.some(({ questions }) => questions.length > 0)
       ? "ready"
       : "pending",

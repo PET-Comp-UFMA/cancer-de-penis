@@ -11,22 +11,23 @@ import { workAuthors } from '../src/modules/autores/domain/authors';
 // pelo painel administrativo como qualquer outro formulário.
 
 function authors() {
-  return workAuthors.map(({ name, image }, index) => ({
+  return workAuthors.map(({ name, specialty, image }, index) => ({
     id: `autor-${index + 1}`,
     name,
-    institution: '',
+    institution: specialty ?? '',
     imageDataUrl: imageDataUrl(image.slice(1), 'public'),
   }));
 }
 
 const standardResultBands = [
   { id: 'baixo', minScore: 0, maxScore: 33, risk: 'Risco Baixo', description: '' },
-  { id: 'medio', minScore: 34, maxScore: 66, risk: 'Risco Médio', description: '' },
-  { id: 'alto', minScore: 67, maxScore: 100, risk: 'Risco Alto', description: '' },
+  { id: 'medio', minScore: 33, maxScore: 66, risk: 'Risco Médio', description: '' },
+  { id: 'alto', minScore: 66, maxScore: 100, risk: 'Risco Alto', description: '' },
 ];
 
 function imageDataUrl(file: string, directory = 'scripts/assets') {
-  return `data:image/jpeg;base64,${readFileSync(path.join(process.cwd(), directory, file)).toString('base64')}`;
+  const mimeType = file.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+  return `data:${mimeType};base64,${readFileSync(path.join(process.cwd(), directory, file)).toString('base64')}`;
 }
 
 const penriskPrompts: Array<[string, string]> = [
@@ -45,7 +46,7 @@ const penriskPrompts: Array<[string, string]> = [
   ['animal-sex', 'Você já fez sexo com animais?'],
 ];
 
-const qualipenPrompts = [
+export const qualipenPrompts = [
   'Percebi algum sangramento no meu pênis no último mês.',
   'Senti mau cheiro no meu pênis no último mês.',
   'Senti alguma dificuldade ou incômodo para urinar no último mês.',
@@ -111,13 +112,47 @@ export function officialInstruments(): Array<{ catalogKey: string; definition: F
         description: 'Esta avaliação tem o objetivo de entender como o câncer de pênis afeta a sua vida. Suas respostas nos ajudarão a entender o impacto da doença no seu dia a dia.',
         imageDataUrl: imageDataUrl('qualipen.jpg'),
         authors: authors(),
-        questions: qualipenPrompts.map((prompt, index) => ({
-          id: `q${index + 1}`,
-          prompt,
-          type: 'likert',
-          alternatives: likertAlternatives,
-        })),
-        resultBands: standardResultBands,
+        questions: [],
+        resultBands: [],
+        resultDisplay: 'score',
+        dimensions: [
+          {
+            id: 'sintomas',
+            name: 'Sintomas',
+            description: '',
+            questions: qualipenPrompts.map((prompt, index) => ({
+              id: `q${index + 1}`,
+              prompt,
+              type: 'likert' as const,
+              alternatives: likertAlternatives,
+            })).filter((_, index) => [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 22, 23].includes(index)),
+            resultBands: [],
+          },
+          {
+            id: 'funcao-sexual',
+            name: 'Função sexual',
+            description: '',
+            questions: qualipenPrompts.map((prompt, index) => ({
+              id: `q${index + 1}`,
+              prompt,
+              type: 'likert' as const,
+              alternatives: likertAlternatives,
+            })).filter((_, index) => index >= 6 && index <= 11),
+            resultBands: [],
+          },
+          {
+            id: 'suporte-social',
+            name: 'Suporte social',
+            description: '',
+            questions: qualipenPrompts.map((prompt, index) => ({
+              id: `q${index + 1}`,
+              prompt,
+              type: 'likert' as const,
+              alternatives: likertAlternatives,
+            })).filter((_, index) => index >= 18 && index <= 21),
+            resultBands: [],
+          },
+        ],
       }),
     },
   ];

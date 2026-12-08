@@ -1,4 +1,5 @@
 import type { FormStatus, DefinitionState } from '../../domain/types';
+import type { ResultDisplay } from '@/shared/lib/result-display';
 
 type FormQuestionResponse = {
   id: string;
@@ -15,6 +16,7 @@ export type FormDimensionResponse = {
   description: string;
   questions: FormQuestionResponse[];
   resultBands: FormResultBandResponse[];
+  resultDisplay?: ResultDisplay;
 };
 
 export type FormDefinitionResponse = {

@@ -1,4 +1,4 @@
-import { computeScore, type ScoreAnswer } from '../../domain/scoring';
+import { computeEvaluationResult, type ScoreAnswer } from '../../domain/scoring';
 import type { PublishedEvaluationSnapshot } from '../../domain/types';
 import type { EvaluatePublishedFormCommand, EvaluatePublishedFormResult } from '../dto/evaluate-published-form';
 import type { PublishedEvaluationSnapshotReader } from '../ports/published-snapshot-reader';
@@ -17,7 +17,7 @@ function isScopedAnswer(value: unknown): value is ScopedAnswer {
     && (!Object.hasOwn(answer, 'dimensionId') || isAnswerId(answer.dimensionId));
 }
 
-function evaluateScope(scope: Scope, answers: readonly ScoreAnswer[]) {
+function evaluateScope(scope: Scope, answers: readonly ScoreAnswer[], resultDisplay?: PublishedEvaluationSnapshot['resultDisplay']) {
   if (answers.length !== scope.questions.length) throw new Error('SCORE_INCOMPLETE_ANSWERS');
   const questionsById = new Map(scope.questions.map((question) => [question.id, question]));
   const seen = new Set<string>();
@@ -28,7 +28,7 @@ function evaluateScope(scope: Scope, answers: readonly ScoreAnswer[]) {
     }
     seen.add(questionId);
   }
-  return computeScore(scope, answers);
+  return computeEvaluationResult({ ...scope, resultDisplay }, answers);
 }
 
 export function createEvaluatePublishedForm(reader: PublishedEvaluationSnapshotReader) {
@@ -45,7 +45,7 @@ export function createEvaluatePublishedForm(reader: PublishedEvaluationSnapshotR
     const dimensions = snapshot.dimensions;
     if (!dimensions?.length) {
       if (answers.some(({ dimensionId }) => dimensionId !== undefined)) throw new Error('SCORE_INVALID_ANSWER');
-      return { publishedRevision, ...evaluateScope(snapshot, answers) };
+      return { publishedRevision, ...evaluateScope(snapshot, answers, snapshot.resultDisplay) };
     }
 
     const knownDimensionIds = new Set(dimensions.map(({ id }) => id));
@@ -60,10 +60,10 @@ export function createEvaluatePublishedForm(reader: PublishedEvaluationSnapshotR
     }
 
     const legacyAnswers = answersByDomain.get(undefined) ?? [];
-    const general = snapshot.questions.length || legacyAnswers.length ? evaluateScope(snapshot, legacyAnswers) : null;
+    const general = snapshot.questions.length || legacyAnswers.length ? evaluateScope(snapshot, legacyAnswers, snapshot.resultDisplay) : null;
     const domainResults = dimensions.map((dimension) => {
       const { id, name, description } = dimension;
-      return { id, name, description, ...evaluateScope(dimension, answersByDomain.get(id) ?? []) };
+      return { id, name, description, ...evaluateScope(dimension, answersByDomain.get(id) ?? [], snapshot.resultDisplay) };
     });
     return { publishedRevision, general, dimensions: domainResults, ...(general ?? {}) };
   };

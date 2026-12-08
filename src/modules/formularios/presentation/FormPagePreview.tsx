@@ -3,6 +3,7 @@ import { FormInstanceHero } from "@/modules/instrumentos/presentation/FormInstan
 
 const logoSx = { display: "block", width: "13cqi" } as const;
 const partnerLogoSx = { display: "block", height: "6cqi", width: "auto" } as const;
+const partnerTileSx = { ...partnerLogoSx, maxWidth: "100%", objectFit: "contain", bgcolor: "#fff", borderRadius: "0.8cqi", p: "0.4cqi" } as const;
 
 export default function FormPagePreview({ title, description, image }: {
   title: string;
@@ -32,14 +33,16 @@ export default function FormPagePreview({ title, description, image }: {
           <Box sx={{ display: "flex", gap: "2cqi", fontSize: "0.9cqi", textTransform: "uppercase" }}>
             <Box>
               Realização
-              <Box sx={{ display: "flex", gap: "0.8cqi", mt: "0.6cqi" }}>
-                <Box component="img" src="/footer-ufma.png" alt="" sx={partnerLogoSx} />
-                <Box component="img" src="/footer-clini.png" alt="" sx={partnerLogoSx} />
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "0.8cqi", mt: "0.6cqi", width: "26cqi" }}>
+                <Box component="img" src="/footer-clini.png" alt="" sx={partnerTileSx} />
+                <Box component="img" src="/footer-ppgsad.png" alt="" sx={partnerTileSx} />
+                <Box component="img" src="/footer-ppgef.png" alt="" sx={partnerTileSx} />
+                <Box component="img" src="/footer-ufma.png" alt="" sx={{ ...partnerLogoSx, maxWidth: "100%", objectFit: "contain" }} />
               </Box>
             </Box>
             <Box>
               Patrocínio
-              <Box component="img" src="/footer-fapema.png" alt="" sx={{ ...partnerLogoSx, mt: "0.6cqi" }} />
+              <Box component="img" src="/footer-fapema.png" alt="" sx={{ ...partnerTileSx, mt: "0.6cqi" }} />
             </Box>
           </Box>
         </Box>

@@ -1,5 +1,6 @@
 export type FormStatus = 'unpublished' | 'published';
 export type DefinitionState = 'incomplete' | 'complete';
+export type { ResultDisplay } from '@/shared/lib/result-display';
 
 export type FormQuestionType = 'two-options' | 'likert';
 
@@ -23,10 +24,9 @@ export type FormQuestion = {
   alternatives: FormAlternative[];
 };
 
-// minScore/maxScore are a percentage of the form's producible score range
-// (0–100, closed-closed), not a raw score — e.g. { minScore: 0, maxScore: 33 }
-// for "até 33%". See src/modules/instrumentos/domain/scoring.ts for how a
-// raw score is normalized to this percentage and matched against these bands.
+// Integer cutoffs on the real-valued percentage scale, not raw points.
+// The first band includes zero; subsequent lower cutoffs are exclusive.
+// Every upper cutoff is inclusive: [0,33], (33,66], (66,100].
 export type FormResultBand = {
   id: string;
   minScore: number | null;
@@ -52,6 +52,7 @@ export type FormDefinition = {
   authors: FormAuthor[];
   questions: FormQuestion[];
   resultBands: FormResultBand[];
+  resultDisplay?: import('@/shared/lib/result-display').ResultDisplay;
   dimensions?: FormDimension[];
 };
 

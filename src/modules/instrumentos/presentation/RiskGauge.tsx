@@ -1,5 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import { getGaugeValue } from "./result-visuals";
+import useAnimatedGauge from "./useAnimatedGauge";
 
 const GREEN = "#015D67";
 const TRACK = "#D9D9D9";
@@ -20,17 +21,42 @@ type RiskGaugeProps = {
   percentage: number;
   color: string;
   caption?: string;
+  animationKey?: string;
+  duration?: number;
+  reducedMotion?: boolean;
+  onAnimationComplete?: (key: string) => void;
 };
 
-export default function RiskGauge({ percentage, color, caption }: RiskGaugeProps) {
-  const { percentage: clamped, angle } = getGaugeValue(percentage);
+export default function RiskGauge({
+  percentage,
+  color,
+  caption,
+  animationKey,
+  duration,
+  reducedMotion,
+  onAnimationComplete,
+}: RiskGaugeProps) {
+  const target = getGaugeValue(percentage);
+  const { percentage: animatedPercentage, isAnimating } = useAnimatedGauge(percentage, {
+    animationKey,
+    duration,
+    reducedMotion,
+    onAnimationComplete,
+  });
+  const { percentage: clamped, angle } = getGaugeValue(animatedPercentage);
+  const finalPercentage = target.percentage;
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, width: "100%" }}>
+    <Box
+      data-testid="risk-gauge"
+      data-animation-state={isAnimating ? "running" : "complete"}
+      data-final-percentage={finalPercentage}
+      sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, width: "100%" }}
+    >
       <Box sx={{ position: "relative", width: "100%", maxWidth: WIDTH, aspectRatio: `${WIDTH} / ${HEIGHT}` }}>
         <svg
           role="img"
-          aria-label={caption ? `${clamped}% da pontuação` : `${clamped}% de risco`}
+          aria-label={caption ? `${finalPercentage}% da pontuação` : `${finalPercentage}% de risco`}
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           width="100%"
           height="100%"
@@ -60,6 +86,8 @@ export default function RiskGauge({ percentage, color, caption }: RiskGaugeProps
           }}
         >
           <Typography
+            data-testid="gauge-value"
+            aria-hidden="true"
             component="p"
             sx={{ color: GREEN, fontSize: { xs: 30, sm: 32 }, fontWeight: 700, lineHeight: 1 }}
           >

@@ -92,6 +92,7 @@ function toFormDefinition(definition: FormDefinition): FormDefinitionResponse {
     }),
     questions: mapQuestions(definition.questions),
     resultBands: mapResultBands(definition.resultBands),
+    ...(definition.resultDisplay === undefined ? {} : { resultDisplay: definition.resultDisplay }),
   };
   if (definition.dimensions !== undefined) {
     mapped.dimensions = definition.dimensions.map((dimension) => ({

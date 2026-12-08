@@ -7,6 +7,7 @@ import { freePort, startNext, startPostgres } from './helpers/postgres';
 import { closePool } from '../src/modules/auth/infrastructure/db';
 import { provisionUser } from '../src/modules/auth/server/service';
 import { listOwnedForms, listPublicPublishedForms } from '../src/modules/formularios/server/service';
+import { officialInstruments } from '../scripts/instrumentos-oficiais';
 
 const exec = promisify(execFile);
 const password = 'Forms-integration-password-1234';
@@ -200,16 +201,17 @@ test('avaliação publicada usa snapshot, no-store e não aceita revisão ou res
 test('admin pode publicar, retirar da publicação e excluir formulário não publicado', async () => {
   const owner = await account('forms.status.owner');
   const other = await account('forms.status.other');
-  const created = await db.pool.query<{ id: string }>(
-    `insert into app_private.admin_forms (owner_id, catalog_key, title, description, status, definition_state)
-     values ($1, 'STATUS_A', 'Estado A', 'formulário de estado', 'unpublished', 'complete')
-     returning id`,
-    [owner.id],
-  );
-  const formId = created.rows[0].id;
-
   const ownerBrowser = new Browser();
   assert.equal((await ownerBrowser.login(owner.username)).status, 200);
+  const created = await ownerBrowser.request('/api/formularios', { definition: {
+    schemaVersion: 1, title: 'Estado A', description: 'Formulário de estado', imageDataUrl: null, authors: [],
+    questions: [{ id: 'q', prompt: 'Pergunta de teste', type: 'two-options', alternatives: [
+      { id: 'no', label: 'Não', score: 0 }, { id: 'yes', label: 'Sim', score: 1 },
+    ] }],
+    resultBands: [{ id: 'b', minScore: 0, maxScore: 100, risk: 'Resultado', description: '' }],
+  } });
+  assert.equal(created.status, 201);
+  const formId = created.data.id;
   const published = await ownerBrowser.request(
     `/api/formularios/${formId}`,
     { status: 'published', expectedRevision: 0 },
@@ -235,6 +237,41 @@ test('admin pode publicar, retirar da publicação e excluir formulário não pu
   assert.equal((await otherBrowser.request(`/api/formularios/${formId}`, { status: 'published', expectedRevision: 0 }, 'PATCH')).status, 404);
   assert.equal((await ownerBrowser.request(`/api/formularios/${formId}`, {}, 'DELETE')).status, 204);
   assert.equal((await ownerBrowser.request(`/api/formularios/${formId}`, { status: 'published', expectedRevision: 0 }, 'PATCH')).status, 404);
+});
+
+test('SOL-008: publica e avalia mínimos positivos e cortes exatos pela API real', async () => {
+  const owner = await account('forms.sol008.owner');
+  const admin = new Browser();
+  assert.equal((await admin.login(owner.username)).status, 200);
+  const cases = [
+    { name: 'Mínimo positivo', scores: [4, 20], selected: 0, cutoff: 20, score: 4, percentage: 20, risk: 'Baixo' },
+    { name: 'Corte exato', scores: [7, 25], selected: 0, cutoff: 28, score: 7, percentage: 28, risk: 'Baixo' },
+    { name: 'Decimal original', scores: [0, 204, 1000], selected: 1, cutoff: 20, score: 204, percentage: 20.4, risk: 'Acima' },
+  ];
+  for (const example of cases) {
+    const definition = {
+      schemaVersion: 1, title: `SOL008 ${example.name}`, description: '', imageDataUrl: null, authors: [],
+      questions: [{ id: 'q', prompt: 'Exemplo sintético de cálculo', type: 'two-options',
+        alternatives: example.scores.map((score, index) => ({ id: `a${index}`, label: `Opção ${index}`, score })),
+      }],
+      resultBands: [
+        { id: 'low', minScore: 0, maxScore: example.cutoff, risk: 'Baixo', description: '' },
+        { id: 'above', minScore: example.cutoff, maxScore: 100, risk: 'Acima', description: '' },
+      ],
+    };
+    const created = await admin.request('/api/formularios', { definition });
+    assert.equal(created.status, 201);
+    const published = await admin.request(`/api/formularios/${created.data.id}`, { status: 'published', expectedRevision: 0 }, 'PATCH');
+    assert.equal(published.status, 200);
+    const anonymous = new Browser();
+    const evaluated = await anonymous.request(`/api/avaliacoes/${published.data.catalogKey}`, {
+      publishedRevision: 0, answers: [{ questionId: 'q', optionId: `a${example.selected}` }],
+    });
+    assert.equal(evaluated.status, 200);
+    assert.equal(evaluated.data.score, example.score);
+    assert.equal(evaluated.data.percentage, example.percentage);
+    assert.equal(evaluated.data.band.risk, example.risk);
+  }
 });
 
 test('API cria, recarrega e publica uma definição completa com revisão', async () => {
@@ -341,6 +378,163 @@ test('domínios persistem no snapshot e têm resultados independentes', async ()
   assert.deepEqual(evaluation.data.dimensions.map(({ id, score, percentage }: { id: string; score: number; percentage: number }) => [id, score, percentage]), [
     ['um', 3, 100], ['dois', -2, 0],
   ]);
+});
+
+test('SOL-021: API cria, salva, publica e avalia score sem faixas, preservando pontuação crua', async () => {
+  const owner = await account('forms.sol021.score.owner');
+  const admin = new Browser();
+  assert.equal((await admin.login(owner.username)).status, 200);
+  const definition = {
+    schemaVersion: 1, title: 'SOL021 score cru', description: '', imageDataUrl: null, authors: [],
+    resultDisplay: 'score' as const,
+    questions: [
+      { id: 'negative', prompt: 'Peso negativo', type: 'two-options' as const, alternatives: [
+        { id: 'negative-low', label: 'Menor', score: -3 }, { id: 'negative-high', label: 'Maior', score: 2 },
+      ] },
+      { id: 'zero-total', prompt: 'Total zero', type: 'two-options' as const, alternatives: [
+        { id: 'zero-low', label: 'Menor', score: -2 }, { id: 'zero-high', label: 'Maior', score: 2 },
+      ] },
+    ],
+    resultBands: [],
+  };
+  const created = await admin.request('/api/formularios', { definition });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.definitionState, 'complete');
+  assert.deepEqual(created.data.definition.resultBands, []);
+
+  const formUrl = `/api/formularios/${created.data.id}`;
+  const saved = await admin.request(formUrl, { definition, expectedRevision: 0 }, 'PATCH');
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.revision, 1);
+  const published = await admin.request(formUrl, { status: 'published', expectedRevision: 1 }, 'PATCH');
+  assert.equal(published.status, 200);
+  assert.equal(published.data.status, 'published');
+
+  const visitor = new Browser();
+  const publicForm = await visitor.request(`/api/formularios/publicados/${published.data.catalogKey}`);
+  assert.equal(publicForm.status, 200);
+  assert.equal(publicForm.data.definition.resultDisplay, 'score');
+  assert.deepEqual(publicForm.data.definition.resultBands, []);
+
+  const evaluated = await visitor.request(`/api/avaliacoes/${published.data.catalogKey}`, {
+    publishedRevision: publicForm.data.publishedRevision,
+    answers: [
+      { questionId: 'negative', optionId: 'negative-high' },
+      { questionId: 'zero-total', optionId: 'zero-low' },
+    ],
+  });
+  assert.equal(evaluated.status, 200);
+  assert.deepEqual(evaluated.data, {
+    publishedRevision: publicForm.data.publishedRevision,
+    resultDisplay: 'score', score: 0, minScore: -5, maxScore: 4, questionCount: 2,
+  });
+  assert.equal('percentage' in evaluated.data, false);
+  assert.equal('band' in evaluated.data, false);
+
+  const storedAnswers = await db.pool.query(
+    `select count(*)::int as count from information_schema.tables
+      where table_schema = 'app_private' and table_name in ('form_answers', 'evaluation_answers')`,
+  );
+  assert.equal(storedAnswers.rows[0]?.count, 0);
+});
+
+test('SOL-021: score global é herdado pelos domínios, inclusive escala negativa, zero e constante', async () => {
+  const owner = await account('forms.sol021.domains.owner');
+  const admin = new Browser();
+  assert.equal((await admin.login(owner.username)).status, 200);
+  const definition = {
+    schemaVersion: 1, title: 'SOL021 domínios', description: '', imageDataUrl: null, authors: [],
+    resultDisplay: 'score' as const, questions: [], resultBands: [],
+    dimensions: [
+      { id: 'negativo', name: 'Escala negativa', description: '', resultBands: [], questions: [{
+        id: 'q-negative', prompt: 'Peso', type: 'two-options' as const, alternatives: [
+          { id: 'n1', label: 'Menor', score: -4 }, { id: 'n2', label: 'Maior', score: -1 },
+        ],
+      }] },
+      { id: 'zero', name: 'Total zero', description: '', resultBands: [], questions: [{
+        id: 'q-zero', prompt: 'Peso', type: 'two-options' as const, alternatives: [
+          { id: 'z1', label: 'Menor', score: -2 }, { id: 'z2', label: 'Maior', score: 2 },
+        ],
+      }] },
+      { id: 'constante', name: 'Constante zero', description: '', resultBands: [], questions: [{
+        id: 'q-constant', prompt: 'Peso', type: 'two-options' as const, alternatives: [
+          { id: 'c1', label: 'Zero', score: 0 }, { id: 'c2', label: 'Também zero', score: 0 },
+        ],
+      }] },
+    ],
+  };
+  const created = await admin.request('/api/formularios', { definition });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.definitionState, 'complete');
+  const published = await admin.request(`/api/formularios/${created.data.id}`, { status: 'published', expectedRevision: 0 }, 'PATCH');
+  assert.equal(published.status, 200);
+
+  const visitor = new Browser();
+  const publicForm = await visitor.request(`/api/formularios/publicados/${published.data.catalogKey}`);
+  const evaluated = await visitor.request(`/api/avaliacoes/${published.data.catalogKey}`, {
+    publishedRevision: publicForm.data.publishedRevision,
+    answers: [
+      { dimensionId: 'negativo', questionId: 'q-negative', optionId: 'n2' },
+      { dimensionId: 'zero', questionId: 'q-zero', optionId: 'z1' },
+      { dimensionId: 'constante', questionId: 'q-constant', optionId: 'c2' },
+    ],
+  });
+  assert.equal(evaluated.status, 200);
+  assert.equal(evaluated.data.general, null);
+  assert.deepEqual(evaluated.data.dimensions.map(({ id, resultDisplay, score, minScore, maxScore, questionCount, ...rest }: {
+    id: string; resultDisplay: string; score: number; minScore: number; maxScore: number; questionCount: number; [key: string]: unknown;
+  }) => ({ id, resultDisplay, score, minScore, maxScore, questionCount, hasPercentage: 'percentage' in rest, hasBand: 'band' in rest })), [
+    { id: 'negativo', resultDisplay: 'score', score: -1, minScore: -4, maxScore: -1, questionCount: 1, hasPercentage: false, hasBand: false },
+    { id: 'zero', resultDisplay: 'score', score: -2, minScore: -2, maxScore: 2, questionCount: 1, hasPercentage: false, hasBand: false },
+    { id: 'constante', resultDisplay: 'score', score: 0, minScore: 0, maxScore: 0, questionCount: 1, hasPercentage: false, hasBand: false },
+  ]);
+  assert.equal('answers' in evaluated.data, false);
+});
+
+test('SOL-021: CLI Qualipen faz dry-run, apply, revisa e é idempotente sem expor URLs', async () => {
+  const owner = await account('forms.sol021.cli.owner');
+  const admin = new Browser();
+  assert.equal((await admin.login(owner.username)).status, 200);
+  const official = officialInstruments().find(({ catalogKey }) => catalogKey === 'QUALIPEN');
+  assert.ok(official);
+  const legacy = { ...official.definition, resultDisplay: undefined, dimensions: undefined,
+    questions: official.definition.dimensions!.flatMap((domain) => domain.questions),
+    resultBands: [{ id: 'old', minScore: 0, maxScore: 100, risk: 'Resultado legado', description: 'Preservar' }],
+  };
+  const created = await admin.request('/api/formularios', { definition: legacy });
+  assert.equal(created.status, 201);
+  await db.pool.query(`update app_private.admin_forms set catalog_key = $2, status = 'published',
+    published_definition = definition, published_revision = revision, published_at = now() where id = $1`, [created.data.id, 'QUALIPEN']);
+
+  const runCli = async (apply = false) => {
+    const result = await exec(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/db-qualipen-dominios.ts', ...(apply ? ['--apply'] : [])], {
+      cwd: process.cwd(), windowsHide: true,
+      env: { ...process.env, DATABASE_URL: db.url, DATABASE_ADMIN_URL: db.url, DATABASE_SSL: 'false' },
+    });
+    assert.equal(`${result.stdout}\n${result.stderr}`.includes('http'), false);
+    const report = JSON.parse(result.stdout) as { action: string; revision: number };
+    return { action: report.action, revision: report.revision };
+  };
+
+  assert.deepEqual(await runCli(), { action: 'updated-dry-run', revision: 0 });
+  assert.deepEqual(await runCli(true), { action: 'updated', revision: 1 });
+  assert.deepEqual(await runCli(), { action: 'no-op-dry-run', revision: 1 });
+  assert.deepEqual(await runCli(true), { action: 'no-op', revision: 1 });
+  const row = await db.pool.query<{ revision: number; published_revision: number; definition: { resultDisplay?: string; dimensions?: unknown[] }; published_definition: unknown }>(
+    'select revision, definition, published_revision, published_definition from app_private.admin_forms where id = $1', [created.data.id],
+  );
+  assert.equal(Number(row.rows[0]?.revision), 1);
+  assert.equal(row.rows[0]?.definition.resultDisplay, 'score');
+  assert.equal(row.rows[0]?.definition.dimensions?.length, 3);
+  assert.equal(row.rows[0]?.published_revision, row.rows[0]?.revision);
+  assert.deepEqual(row.rows[0]?.published_definition, row.rows[0]?.definition);
+  await db.pool.query(`update app_private.admin_forms set definition = jsonb_set(definition, '{title}', '"Rascunho com alteração manual"') where id = $1`, [created.data.id]);
+  await assert.rejects(() => runCli(true), (error: unknown) => {
+    const failed = error as { code?: number; stdout?: string };
+    assert.equal(failed.code, 2);
+    assert.equal(JSON.parse(failed.stdout ?? '{}').conflicts[0].code, 'PUBLISHED_DRAFT_CONFLICT');
+    return true;
+  });
 });
 
 test('formulário despublicado pode ser editado e republicado com nova revisão', async () => {

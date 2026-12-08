@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Typography } from "@mui/material";
 import type { EvaluatePublishedFormResult } from "@/modules/avaliacoes/application/dto/evaluate-published-form";
+import type { EvaluationScoreResult } from "@/modules/avaliacoes/domain/scoring";
 import type { FormDefinition } from "../domain/form-definitions";
 import { getFormBasePath } from "../domain/form-definitions";
 import { isScorable } from "../domain/scoring";
@@ -10,6 +11,16 @@ import { useScoringSession } from "./ScoringSessionContext";
 import FormInstanceLayout from "./FormInstanceLayout";
 import ResultDashboard, { type ResultDomain } from "./ResultDashboard";
 import { useAdminPreview } from "@/shared/components/AdminPreviewContext";
+
+function toResultDomain(result: EvaluationScoreResult, id: string, name: string, resultBands: FormDefinition["resultBands"]): ResultDomain {
+  if ("percentage" in result) {
+    return { id, name, percentage: result.percentage, band: result.band, resultBands };
+  }
+  return {
+    id, name, resultDisplay: "score", score: result.score,
+    minScore: result.minScore, maxScore: result.maxScore, questionCount: result.questionCount,
+  };
+}
 
 type FormResultProps = {
   form: FormDefinition;
@@ -36,7 +47,7 @@ export default function FormResult({ form, publishedRevision }: FormResultProps)
   const consumedRef = useRef(false);
 
   useEffect(() => {
-    if (!isScorable(form) && !form.dimensions?.some(isScorable)) {
+    if (!isScorable(form) && !form.dimensions?.some((domain) => isScorable({ ...domain, resultDisplay: form.resultDisplay }))) {
       setView({ kind: "not-scorable" });
       return;
     }
@@ -59,12 +70,11 @@ export default function FormResult({ form, publishedRevision }: FormResultProps)
   const scopedResult = result && "dimensions" in result ? result : null;
   const general = result && "dimensions" in result ? result.general : result;
   const domains: ResultDomain[] = [
-    ...(general ? [{ id: "general", name: scopedResult ? "Resultado geral" : form.title, percentage: general.percentage, band: general.band, resultBands: form.resultBands }] : []),
-    ...(scopedResult?.dimensions.map((domain) => ({
-      ...domain,
-      id: `dimension:${domain.id}`,
-      resultBands: form.dimensions?.find(({ id }) => id === domain.id)?.resultBands ?? [domain.band],
-    })) ?? []),
+    ...(general ? [toResultDomain(general, "general", scopedResult ? "Resultado geral" : form.title, form.resultBands)] : []),
+    ...(scopedResult?.dimensions.map((domain) => toResultDomain(
+      domain, `dimension:${domain.id}`, domain.name,
+      form.dimensions?.find(({ id }) => id === domain.id)?.resultBands ?? [],
+    )) ?? []),
   ];
 
   return (
@@ -91,7 +101,7 @@ export default function FormResult({ form, publishedRevision }: FormResultProps)
         <Box sx={{ width: "100%", maxWidth: 880 }}>
           {(view === null || view.kind === "not-scorable") && (
             <Alert severity="info">
-              A tela está vinculada à instância correta do formulário. O cálculo e a interpretação clínica deste instrumento ainda não estão disponíveis nesta base.
+              O cálculo deste formulário ainda não está disponível. Confira a configuração das pontuações antes de responder novamente.
             </Alert>
           )}
           {view?.kind === "no-session" && (
@@ -106,7 +116,7 @@ export default function FormResult({ form, publishedRevision }: FormResultProps)
           )}
           {view?.kind === "revision-conflict" && (
             <Alert severity="warning">
-              Este formulário foi atualizado após o cálculo. Responda a avaliação novamente para ver o resultado com as faixas atuais.
+              Este formulário foi atualizado após o cálculo. Responda a avaliação novamente para ver o resultado com a configuração atual.
             </Alert>
           )}
           {result && (
