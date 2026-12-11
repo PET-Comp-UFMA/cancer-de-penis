@@ -17,4 +17,3 @@ test('instrumentos oficiais usados pelo seed aceitam sua configuração atual', 
     assert.equal(definitionState(definition), 'complete', catalogKey);
   }
 });
-
