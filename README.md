@@ -1,9 +1,10 @@
-# Cancer de penis — visão geral
+# Câncer de pênis — visão geral
 
 ## Objetivo e escopo
 
-O projeto reúne informações e instrumentos de avaliação relacionados ao câncer de pênis. Ele prevê uma área administrativa para organizar formulários e 
-disponibilizar seu preenchimento por páginas compartilháveis.
+O projeto reúne informações e instrumentos de avaliação relacionados ao câncer de pênis. No painel administrativo é possível criar, editar e publicar formulários. Nas páginas públicas, o usuário responde ao questionário e recebe o resultado.
+
+A [revisão da arquitetura e da worktree](docs/arquitetura/revisao-worktree-2026-12.md) explica as pastas, acompanha três operações do sistema e registra os limites identificados na auditoria.
 
 ## Como funciona
 
@@ -28,7 +29,7 @@ Para usar o site localmente, mantenha `npm run dev` em execução. O login local
 | TypeScript | Ajudar a identificar erros durante o desenvolvimento |
 | MUI + Emotion | Componentes visuais e estilos |
 | Node.js + npm | Executar o projeto e instalar dependências |
-| PostgreSQL no Supabase | Guardar contas, sessões e controles de acesso |
+| PostgreSQL no Supabase | Guardar contas, sessões, definições de formulários e suas versões publicadas |
 | pg + Argon2id | Conectar ao banco e proteger as senhas armazenadas |
 | Git + GitHub | Registrar versões e compartilhar código |
 | Vercel | Hospedar o site; configuração desta etapa ainda pendente |
