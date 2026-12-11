@@ -28,6 +28,7 @@ import type { AuthUser } from "@/modules/auth/presentation/api";
 import { getSession, logout } from "@/modules/auth/presentation/api";
 import { AdminHeader } from "@/modules/admin/presentation/AdminChrome";
 import { useLeaveGuard } from "@/shared/hooks/useLeaveGuard";
+import { getDefaultResultBandColor, RESULT_BAND_COLORS } from "@/shared/lib/result-band-color";
 import {
   createForm,
   duplicateForm,
@@ -40,11 +41,17 @@ import {
 import FormDomainsStep from "./FormDomainsStep";
 import FormPagePreview from "./FormPagePreview";
 import FormWizardProgress from "./FormWizardProgress";
+import BandColorField from "./BandColorField";
+import { applyBandColorDrafts, type BandColorDraft } from "./band-color-drafts";
 import type { FormDefinition, FormDimension, FormQuestionType, FormResultBand } from "../domain/types";
 import { definitionState, questionsComplete, resultBandsComplete } from "../domain/completeness";
 import { cleanAuthorName } from "../domain/author-name";
 import { TEXT_LIMITS } from "../domain/limits";
 import { canEditForm } from "../domain/form-lifecycle";
+import { normalizeStoredFormResultBands } from "../domain/normalize-result-bands";
+import { addResultBand, removeResultBand, updateResultBandMax } from "./result-band-editor";
+import { scoreScaleAvailable, scoreScaleRange } from "@/shared/lib/score-scale";
+import { getResultDisplay, type ResultDisplay } from "@/shared/lib/result-display";
 
 const GREEN = "#015D67";
 const BACKGROUND = "#FAFCFC";
@@ -77,12 +84,12 @@ const emptyQuestion = (type: FormQuestionType) => ({
     : Array.from({ length: 2 }, emptyAlternative),
 });
 // Critério de classificação padrão (percentual sobre a amplitude total):
-// até 33% Baixo, 34–66% Médio, acima de 66% Alto — orientação do responsável
+// até 33% Baixo, acima de 33% até 66% Médio, acima de 66% Alto — orientação do responsável
 // clínico. minScore/maxScore são percentuais (0–100), não pontuação bruta.
 const standardResultBands = () => [
-  { id: id("band"), minScore: 0, maxScore: 33, risk: "Risco Baixo", description: "" },
-  { id: id("band"), minScore: 34, maxScore: 66, risk: "Risco Médio", description: "" },
-  { id: id("band"), minScore: 67, maxScore: 100, risk: "Risco Alto", description: "" },
+  { id: id("band"), minScore: 0, maxScore: 33, risk: "Risco Baixo", description: "", color: RESULT_BAND_COLORS.low },
+  { id: id("band"), minScore: 33, maxScore: 66, risk: "Risco Médio", description: "", color: RESULT_BAND_COLORS.medium },
+  { id: id("band"), minScore: 66, maxScore: 100, risk: "Risco Alto", description: "", color: RESULT_BAND_COLORS.high },
 ];
 const emptyDefinition = (): FormDefinition => ({
   schemaVersion: 1,
@@ -93,7 +100,20 @@ const emptyDefinition = (): FormDefinition => ({
   questions: [],
   resultBands: [],
   dimensions: [],
+  resultDisplay: "interpretation",
 });
+
+function resultDisplayOf(definition: FormDefinition): ResultDisplay {
+  return getResultDisplay(definition.resultDisplay);
+}
+
+function maximumScopeScore(scope: QuestionScope): number | null {
+  try {
+    return scoreScaleRange(scope.questions.map((question) => question.alternatives.map((alternative) => alternative.score))).max;
+  } catch {
+    return null;
+  }
+}
 
 // Author photos appear as small cards; downscale in the browser so the definition stays light.
 function resizeImage(file: File, maxSize = 320): Promise<string> {
@@ -167,20 +187,25 @@ function Input({ label, value, onChange, maxLength, errorMessage, disabled = fal
 function boundError(value: number | null) {
   if (value === null) return "Informe o limite.";
   if (!Number.isFinite(value) || value < 0 || value > 100) return "Use de 0 a 100%.";
+  if (!Number.isInteger(value)) return "Use um número inteiro.";
 }
 
-function bandFieldErrors({ minScore, maxScore, risk }: FormResultBand) {
-  const inverted = minScore !== null && maxScore !== null && minScore > maxScore;
+function bandFieldErrors({ minScore, maxScore, risk }: FormResultBand, index: number, total: number) {
+  const zeroPointFirstBand = index === 0 && total > 1 && minScore === 0 && maxScore === 0;
+  const inverted = minScore !== null && maxScore !== null && minScore >= maxScore && !zeroPointFirstBand;
   return {
-    min: boundError(minScore) ?? (inverted ? "Use um valor menor ou igual a Até." : undefined),
-    max: boundError(maxScore) ?? (inverted ? "Use um valor maior ou igual a De." : undefined),
+    min: boundError(minScore) ?? (inverted ? "Use um valor menor que Até." : undefined),
+    max: boundError(maxScore) ?? (inverted ? "Use um valor maior que De." : undefined),
     risk: risk.trim() ? undefined : "Informe o resultado.",
   };
 }
 
 export default function FormEditor({ formId, initialForm }: { user: AuthUser; formId?: string; initialForm?: FormDetail }) {
   const router = useRouter();
-  const [definition, setDefinition] = useState<FormDefinition>(initialForm?.definition ?? emptyDefinition);
+  const [definition, setDefinition] = useState<FormDefinition>(() => {
+    const loaded = initialForm ? normalizeStoredFormResultBands(initialForm.definition) : emptyDefinition();
+    return { ...loaded, resultDisplay: resultDisplayOf(loaded) };
+  });
   // What the server last stored (or the untouched blank form); anything else is unsaved work.
   const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(definition));
   const [currentId, setCurrentId] = useState(formId ?? initialForm?.id ?? "");
@@ -196,6 +221,8 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const [step, setStep] = useState(0);
   const [selectedDomainId, setSelectedDomainId] = useState("");
   const [legacyDomainName, setLegacyDomainName] = useState("");
+  const pendingBandColors = useRef(new Map<string, BandColorDraft>());
+  const [hasPendingBandColors, setHasPendingBandColors] = useState(false);
   const stepContent = useRef<HTMLFieldSetElement>(null);
   const domainSelectId = useId();
   const progressHintId = useId();
@@ -203,17 +230,23 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const leaveDialogId = useId();
   const shouldFocusStep = useRef(false);
   const readOnly = !canEditForm(status);
+  const resultDisplay = resultDisplayOf(definition);
+  const bandsDisabled = readOnly || resultDisplay === "score";
   const dimensions = definition.dimensions ?? [];
-  const hasLegacyContent = definition.questions.length > 0 || definition.resultBands.length > 0;
+  // Stored bands without general questions are inactive metadata, not a scope.
+  const hasLegacyContent = definition.questions.length > 0;
   const scopes = [
     ...(hasLegacyContent ? [{ id: "", name: "Questionário existente", questions: definition.questions, resultBands: definition.resultBands }] : []),
     ...dimensions,
   ];
   const activeScope = scopes.find((scope) => scope.id === selectedDomainId) ?? scopes[0];
   const { questions, resultBands } = activeScope ?? emptyScope;
-  const incompleteDomain = dimensions.some((domain) => !domain.name.trim() || !questionsComplete(domain));
+  const scoreScaleUnavailable = resultDisplay === "interpretation" && !readOnly && questions.length > 0
+    && questions.every((question) => question.alternatives.every((alternative) => alternative.score !== null && Number.isFinite(alternative.score)))
+    && !scoreScaleAvailable(questions.map((question) => question.alternatives.map((alternative) => alternative.score)));
+  const incompleteDomain = dimensions.some((domain) => !domain.name.trim() || !questionsComplete(domain, resultDisplay));
   const pendingLegacyName = legacyDomainName.trim().length > 0;
-  const hasUnsavedChanges = !readOnly && (JSON.stringify(definition) !== savedSnapshot || pendingLegacyName);
+  const hasUnsavedChanges = !readOnly && (JSON.stringify(definition) !== savedSnapshot || pendingLegacyName || hasPendingBandColors);
   const leaveGuard = useLeaveGuard(hasUnsavedChanges, "Sair sem salvar? As alterações que você fez neste formulário serão perdidas.");
 
   useEffect(() => {
@@ -235,7 +268,9 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
     const controller = new AbortController();
     getForm(formId, controller.signal).then((form) => {
       if (!active) return;
-      setDefinition(form.definition); setSavedSnapshot(JSON.stringify(form.definition)); setRevision(form.revision); setStatus(form.status); setCurrentId(form.id);
+      const normalizedDefinition = normalizeStoredFormResultBands(form.definition);
+      normalizedDefinition.resultDisplay = resultDisplayOf(normalizedDefinition);
+      setDefinition(normalizedDefinition); setSavedSnapshot(JSON.stringify(normalizedDefinition)); setRevision(form.revision); setStatus(form.status); setCurrentId(form.id);
     }).catch((caught: unknown) => {
       if (!active || (caught instanceof DOMException && caught.name === "AbortError")) return;
       if (caught instanceof FormsApiError && caught.status === 401) {
@@ -271,23 +306,27 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
       setError("Preencha as perguntas de cada domínio ou remova os domínios incompletos antes de salvar.");
       return null;
     }
+    const definitionToSave = applyBandColorDrafts(definition, pendingBandColors.current.values());
+    if (definitionToSave !== definition) setDefinition(definitionToSave);
+    pendingBandColors.current.clear();
+    setHasPendingBandColors(false);
     setBusy(true); setError(""); setSuccess("");
     let formIdToSave = currentId;
     let createdNew = false;
     try {
       let nextRevision = revision;
       if (!formIdToSave) {
-        const created = await withCsrf((token) => createForm(token, definition));
+        const created = await withCsrf((token) => createForm(token, definitionToSave));
         formIdToSave = created.id; nextRevision = created.revision; setCurrentId(created.id); setRevision(created.revision);
-        setSavedSnapshot(JSON.stringify(definition));
+        setSavedSnapshot(JSON.stringify(definitionToSave));
         createdNew = true;
         setStatus(created.status);
         setSuccess("Alterações salvas.");
       } else {
-        const saved = await withCsrf((token) => saveFormDefinition(formIdToSave, definition, nextRevision, token));
+        const saved = await withCsrf((token) => saveFormDefinition(formIdToSave, definitionToSave, nextRevision, token));
         setRevision(saved.revision); setStatus(saved.status); setSuccess("Alterações salvas.");
         nextRevision = saved.revision;
-        setSavedSnapshot(JSON.stringify(definition));
+        setSavedSnapshot(JSON.stringify(definitionToSave));
       }
       if (nextStatus) {
         const published = await withCsrf((token) => updateFormStatus(formIdToSave, "published", token, nextRevision));
@@ -305,7 +344,9 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   }
 
   async function signOut() { try { const token = csrfToken || (await getSession()).csrfToken; await logout(token); await router.replace("/admin/login"); } catch { setError("Não foi possível sair."); } }
-  function updateDefinition(patch: Partial<FormDefinition>) { setDefinition((current) => ({ ...current, ...patch })); }
+  function updateDefinition(patch: Partial<FormDefinition>) {
+    setDefinition((current) => ({ ...current, ...patch }));
+  }
   function updateScope(update: (scope: QuestionScope) => Partial<QuestionScope>) {
     if (!activeScope) return;
     setDefinition((current) => {
@@ -349,7 +390,25 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   }
 
   function updateBand(bandId: string, patch: Partial<FormDefinition["resultBands"][number]>) {
+    if (patch.maxScore !== undefined && Object.keys(patch).length === 1) {
+      updateScope((scope) => ({ resultBands: updateResultBandMax(scope.resultBands, bandId, patch.maxScore ?? null) }));
+      return;
+    }
     updateScope((scope) => ({ resultBands: scope.resultBands.map((band) => band.id === bandId ? { ...band, ...patch } : band) }));
+  }
+
+  function setBandColorDraft(scopeId: string, bandId: string, color: string | null) {
+    const key = JSON.stringify([scopeId, bandId]);
+    const wasPending = pendingBandColors.current.size > 0;
+    if (color === null) pendingBandColors.current.delete(key);
+    else pendingBandColors.current.set(key, { scopeId, bandId, color });
+    const isPending = pendingBandColors.current.size > 0;
+    if (wasPending !== isPending) setHasPendingBandColors(isPending);
+  }
+
+  function commitBandColor(scopeId: string, bandId: string, color: string) {
+    setDefinition((current) => applyBandColorDrafts(current, [{ scopeId, bandId, color }]));
+    setBandColorDraft(scopeId, bandId, null);
   }
 
   function addDomain(name: string) {
@@ -456,8 +515,11 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
     const reader = new FileReader(); reader.onload = () => updateDefinition({ imageDataUrl: String(reader.result) }); reader.readAsDataURL(file);
   }
 
-  const pendingQuestionScopes = scopes.filter((scope) => !questionsComplete(scope));
-  const pendingBandScopes = scopes.filter((scope) => !resultBandsComplete(scope));
+  // The next screen chooses how scores are presented. A complete zero-weight
+  // question must be allowed through so the administrator can choose score mode.
+  const pendingQuestionScopes = scopes.filter((scope) => !questionsComplete(scope, "score"));
+  const pendingScaleScopes = resultDisplay === "interpretation" ? scopes.filter((scope) => !questionsComplete(scope, resultDisplay)) : [];
+  const pendingBandScopes = resultDisplay === "interpretation" ? scopes.filter((scope) => !resultBandsComplete(scope)) : [];
   const stepsComplete = [
     Boolean(definition.title.trim()),
     scopes.length > 0 && dimensions.every((domain) => domain.name.trim()) && (!hasLegacyContent || readOnly || pendingLegacyName),
@@ -468,8 +530,8 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
   const pendingScopes = readOnly ? [] : step === LAST_STEP ? pendingBandScopes : pendingQuestionScopes;
   const otherPendingScopes = pendingScopes.filter((scope) => scope.id !== activeScope?.id);
   const activeResultsPending = pendingBandScopes.includes(activeScope);
-  const showCoverageError = !readOnly && activeResultsPending && resultBands.length > 0
-    && resultBands.every((band) => Object.values(bandFieldErrors(band)).every((message) => !message));
+  const showCoverageError = resultDisplay === "interpretation" && !readOnly && activeResultsPending && resultBands.length > 0
+    && resultBands.every((band, index) => Object.values(bandFieldErrors(band, index, resultBands.length)).every((message) => !message));
   const showProgressHint = !readOnly && (step === LAST_STEP ? !canPublish : !stepsComplete[step]);
   const domainSelect = activeScope && (
     <TextField
@@ -629,7 +691,6 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
                         onChange={(value) => updateQuestion(question.id, { prompt: value })}
                         value={question.prompt}
                       />
-                      <Typography sx={{ color: TEXT, fontSize: 11, mt: 0.5 }}>Tipo: {question.type === "likert" ? "Escala Likert" : "Duas opções"}</Typography>
                     </Box>
                     <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 0.25, justifyContent: "flex-end", minWidth: 0 }}>
                       <Button aria-label={`Mover pergunta ${questionIndex + 1} para cima`} disabled={readOnly || questionIndex === 0} onClick={() => moveQuestion(question.id, questions[questionIndex - 1].id)} size="small" sx={{ color: GREEN, minWidth: 28, p: 0 }}>↑</Button>
@@ -681,60 +742,93 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
       )}
       {step === LAST_STEP && (
       <Card data-testid="results-step" sx={{ border: 0, borderRadius: "8px", boxShadow: "0 2px 14px rgba(1, 93, 103, 0.05)", mb: 3 }}>
-        <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, alignItems: { md: "center" }, justifyContent: "space-between", borderBottom: `1px solid ${BORDER}`, gap: 2, px: { xs: 2, sm: 3.5 }, py: 2.5 }}>
-          <Box>
-            <Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 18, sm: 22 }, fontWeight: 700 }}>04 — Resultados por domínio</Typography>
-            <Typography sx={{ color: TEXT, fontSize: 13, mt: 0.5 }}>Configure as faixas que serão exibidas ao finalizar a avaliação.</Typography>
+        <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, flexWrap: "wrap", alignItems: { md: "center" }, justifyContent: "space-between", borderBottom: `1px solid ${BORDER}`, gap: 2, px: { xs: 2, sm: 3.5 }, py: 2.5 }}>
+          <Box sx={{ flex: { md: "1 1 220px" } }}>
+            <Typography component="h2" sx={{ color: GREEN, fontSize: { xs: 18, sm: 22 }, fontWeight: 700 }}>04 — Resultados</Typography>
+            <Typography sx={{ color: TEXT, fontSize: 13, mt: 0.5 }}>
+              {resultDisplay === "score" ? "Exiba a pontuação obtida em cada domínio ao finalizar a avaliação." : "Configure as faixas que serão exibidas ao finalizar a avaliação."}
+            </Typography>
           </Box>
           {domainSelect}
-          <Button
+          <TextField
+            data-testid="result-display-select"
+            disabled={readOnly}
+            label="Exibição do resultado"
+            onChange={(event) => updateDefinition({ resultDisplay: event.target.value as ResultDisplay })}
+            select
+            size="small"
+            value={resultDisplay}
+            sx={{ minWidth: { xs: "100%", sm: 280 }, maxWidth: "100%" }}
+          >
+            <MenuItem value="interpretation">Mostrar faixa e intervalo de valores</MenuItem>
+            <MenuItem value="score">Mostrar Pontuação</MenuItem>
+          </TextField>
+          {resultDisplay === "interpretation" && <Button
             data-testid="add-band"
-            disabled={readOnly || !activeScope}
-            onClick={() => updateScope((scope) => ({ resultBands: [...scope.resultBands, { id: id("band"), minScore: null, maxScore: null, risk: "", description: "" }] }))}
+            disabled={bandsDisabled || !activeScope}
+            onClick={() => updateScope((scope) => ({ resultBands: addResultBand(scope.resultBands, () => ({ id: id("band"), minScore: null, maxScore: null, risk: "", description: "", color: RESULT_BAND_COLORS.neutral })) }))}
             startIcon={<AddRoundedIcon />}
-            sx={{ bgcolor: GREEN, color: "#fff", flexShrink: 0, px: 2.25, textTransform: "none", "&:hover": { bgcolor: "#014b53" } }}
+            sx={{ bgcolor: GREEN, color: "#fff", flexShrink: 0, px: 2.25, textTransform: "none", "&:hover": { bgcolor: "#014b53" }, "&.Mui-disabled": { bgcolor: "#E4E8EA", color: "#667085" } }}
           >
             Adicionar faixa
-          </Button>
+          </Button>}
         </Box>
         <Box sx={{ p: { xs: 2, sm: 3.5 } }}>
-          <Typography sx={{ color: TEXT, fontSize: 12, mb: 2 }}>As faixas usam a escala de 0 a 100%. O sistema normaliza a pontuação de cada domínio para essa escala.</Typography>
-          {!readOnly && resultBands.length === 0 && (
+          {scoreScaleUnavailable && <Alert severity="error" sx={{ mb: 2 }}>Estas pontuações não permitem calcular um percentual. Selecione “Mostrar Pontuação” ou revise os pesos das alternativas deste domínio.</Alert>}
+          {resultDisplay === "score" && (
+            <Stack spacing={1.5}>
+              {scopes.map((scope) => {
+                const maximum = maximumScopeScore(scope);
+                return (
+                  <Box key={scope.id || "legacy"} sx={{ border: `1px solid ${BORDER}`, borderRadius: "6px", p: 2 }}>
+                    <Typography sx={{ color: GREEN, fontWeight: 700 }}>{scope.name}</Typography>
+                    <Typography sx={{ color: TEXT, fontSize: 13, mt: 0.5 }}>
+                      Máximo: {maximum === null ? "—" : `${maximum} ${maximum === 1 ? "ponto" : "pontos"}`} · {scope.questions.length} {scope.questions.length === 1 ? "pergunta" : "perguntas"}
+                    </Typography>
+                  </Box>
+                );
+              })}
+            </Stack>
+          )}
+          {resultDisplay === "interpretation" && <Box component="fieldset" disabled={bandsDisabled} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
+          {resultDisplay === "interpretation" && <Typography sx={{ color: TEXT, fontSize: 12, mb: 2 }}>As faixas usam a escala de 0 a 100%. O sistema normaliza a pontuação de cada domínio para essa escala.</Typography>}
+          {!bandsDisabled && resultBands.length === 0 && (
             <Typography sx={{ color: "error.main", fontSize: 13 }}>Adicione pelo menos uma faixa neste domínio.</Typography>
           )}
           {showCoverageError && (
             <Typography sx={{ color: "error.main", fontSize: 13, mb: 2 }}>As faixas devem cobrir de 0 a 100%, sem lacunas ou sobreposições.</Typography>
           )}
           {resultBands.length > 0 && (
-            <Box sx={{ display: { xs: "none", md: "grid" }, gap: 1.5, gridTemplateColumns: "minmax(190px, 1fr) minmax(160px, .8fr) minmax(260px, 1.5fr) 48px", mb: 1, px: 1.5 }}>
+            <Box sx={{ display: { xs: "none", lg: "grid" }, gap: 1.5, gridTemplateColumns: "minmax(180px, 1fr) minmax(140px, .8fr) minmax(180px, 1.4fr) 112px 48px", mb: 1, px: 2 }}>
               <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Faixa (%)</Typography>
               <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Resultado</Typography>
               <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Descrição</Typography>
+              <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Cor</Typography>
               <Typography sx={{ color: TEXT, fontSize: 12, fontWeight: 700 }}>Ações</Typography>
             </Box>
           )}
           <Stack spacing={1.5}>
             {resultBands.map((band, index) => {
-              const errors = readOnly ? undefined : bandFieldErrors(band);
+              const errors = bandsDisabled ? undefined : bandFieldErrors(band, index, resultBands.length);
+              const bandColor = band.color ?? getDefaultResultBandColor(band.risk);
               return (
-                <Box data-testid="result-band" key={band.id} sx={{ border: `1px solid ${BORDER}`, borderRadius: "6px", display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "minmax(190px, 1fr) minmax(160px, .8fr) minmax(260px, 1.5fr) 48px" }, p: { xs: 1.5, sm: 2 } }}>
+                <Box data-testid="result-band" key={band.id} sx={{ border: `1px solid ${BORDER}`, borderRadius: "6px", display: "grid", gap: 1.5, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(180px, 1fr) minmax(140px, .8fr) minmax(180px, 1.4fr) 112px 48px" }, p: { xs: 1.5, sm: 2 } }}>
                   <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
                     <TextField
-                      disabled={readOnly}
+                      disabled
                       error={Boolean(errors?.min)}
                       helperText={errors?.min}
-                      slotProps={{ htmlInput: { min: 0, max: 100 } }}
-                      label="De (%)"
-                      onChange={(event) => updateBand(band.id, { minScore: numberOrNull(event.target.value) })}
+                      slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+                      label={index === 0 ? "De (%)" : "Acima de (%)"}
                       size="small"
                       type="number"
                       value={band.minScore ?? ""}
                     />
                     <TextField
-                      disabled={readOnly}
+                      disabled={bandsDisabled || index === resultBands.length - 1}
                       error={Boolean(errors?.max)}
                       helperText={errors?.max}
-                      slotProps={{ htmlInput: { min: 0, max: 100 } }}
+                      slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
                       label="Até (%)"
                       onChange={(event) => updateBand(band.id, { maxScore: numberOrNull(event.target.value) })}
                       size="small"
@@ -742,23 +836,32 @@ export default function FormEditor({ formId, initialForm }: { user: AuthUser; fo
                       value={band.maxScore ?? ""}
                     />
                   </Box>
-                  <Input disabled={readOnly} label="Resultado/Risco" maxLength={TEXT_LIMITS.risk} errorMessage={errors?.risk} onChange={(value) => updateBand(band.id, { risk: value })} value={band.risk} />
-                  <Input disabled={readOnly} label="Descrição (opcional)" maxLength={TEXT_LIMITS.bandDescription} multiline onChange={(value) => updateBand(band.id, { description: value })} value={band.description} />
-                  <IconButton aria-label={`Excluir faixa ${index + 1}`} disabled={readOnly} onClick={() => updateScope((scope) => ({ resultBands: scope.resultBands.filter((item) => item.id !== band.id) }))} sx={{ alignSelf: { xs: "flex-start", md: "center" }, color: TEXT, justifySelf: { xs: "flex-start", md: "center" } }}><DeleteOutlineRoundedIcon /></IconButton>
+                  <Input disabled={bandsDisabled} label="Resultado/Risco" maxLength={TEXT_LIMITS.risk} errorMessage={errors?.risk} onChange={(value) => updateBand(band.id, { risk: value })} value={band.risk} />
+                  <Input disabled={bandsDisabled} label="Descrição (opcional)" maxLength={TEXT_LIMITS.bandDescription} multiline onChange={(value) => updateBand(band.id, { description: value })} value={band.description} />
+                  <BandColorField
+                    key={`${activeScope.id}:${band.id}`}
+                    disabled={bandsDisabled || busy}
+                    label={`Cor da faixa ${index + 1}`}
+                    color={bandColor}
+                    onDraftChange={(color) => setBandColorDraft(activeScope.id, band.id, color)}
+                    onCommit={(color) => commitBandColor(activeScope.id, band.id, color)}
+                  />
+                  <IconButton aria-label={`Excluir faixa ${index + 1}`} disabled={bandsDisabled} onClick={() => updateScope((scope) => ({ resultBands: removeResultBand(scope.resultBands, band.id) }))} sx={{ alignSelf: { xs: "flex-start", md: "center" }, color: TEXT, justifySelf: { xs: "flex-start", md: "center" } }}><DeleteOutlineRoundedIcon /></IconButton>
                 </Box>
               );
             })}
           </Stack>
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "flex-start", mt: 2 }}>
-            <Button disabled={readOnly || !activeScope} onClick={() => updateScope(() => ({ resultBands: standardResultBands() }))} sx={{ border: `1px solid ${GREEN}`, color: GREEN, textTransform: "none" }}>Preencher faixas padrão (Baixo/Médio/Alto)</Button>
+            <Button disabled={bandsDisabled || !activeScope} onClick={() => updateScope(() => ({ resultBands: standardResultBands() }))} sx={{ border: `1px solid ${GREEN}`, color: GREEN, textTransform: "none" }}>Preencher faixas padrão (Baixo/Médio/Alto)</Button>
           </Box>
+          </Box>}
         </Box>
       </Card>
       )}
       </Box>
       {showProgressHint && (
         <Typography id={progressHintId} sx={{ color: "error.main", fontSize: 13, mb: 1, overflowWrap: "anywhere", textAlign: { sm: "right" } }}>
-          {step === LAST_STEP ? "Complete as faixas de resultado para publicar." : "Resolva as pendências para avançar."}
+          {step === LAST_STEP && pendingScaleScopes.length > 0 ? `Revise a configuração do resultado em ${pendingScaleScopes.map((scope) => scope.name).join(", ")}.` : step === LAST_STEP && resultDisplay === "interpretation" ? "Complete as faixas de resultado para publicar." : "Resolva as pendências para avançar."}
           {step >= 2 && otherPendingScopes.length > 0 && ` Pendências em ${otherPendingScopes.map((scope) => scope.name).join(", ")}.`}
         </Typography>
       )}

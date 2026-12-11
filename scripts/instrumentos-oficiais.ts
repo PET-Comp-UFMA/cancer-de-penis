@@ -11,22 +11,23 @@ import { workAuthors } from '../src/modules/autores/domain/authors';
 // pelo painel administrativo como qualquer outro formulário.
 
 function authors() {
-  return workAuthors.map(({ name, image }, index) => ({
+  return workAuthors.map(({ name, specialty, image }, index) => ({
     id: `autor-${index + 1}`,
     name,
-    institution: '',
+    institution: specialty ?? '',
     imageDataUrl: imageDataUrl(image.slice(1), 'public'),
   }));
 }
 
 const standardResultBands = [
   { id: 'baixo', minScore: 0, maxScore: 33, risk: 'Risco Baixo', description: '' },
-  { id: 'medio', minScore: 34, maxScore: 66, risk: 'Risco Médio', description: '' },
-  { id: 'alto', minScore: 67, maxScore: 100, risk: 'Risco Alto', description: '' },
+  { id: 'medio', minScore: 33, maxScore: 66, risk: 'Risco Médio', description: '' },
+  { id: 'alto', minScore: 66, maxScore: 100, risk: 'Risco Alto', description: '' },
 ];
 
 function imageDataUrl(file: string, directory = 'scripts/assets') {
-  return `data:image/jpeg;base64,${readFileSync(path.join(process.cwd(), directory, file)).toString('base64')}`;
+  const mimeType = file.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+  return `data:${mimeType};base64,${readFileSync(path.join(process.cwd(), directory, file)).toString('base64')}`;
 }
 
 const penriskPrompts: Array<[string, string]> = [
@@ -45,7 +46,7 @@ const penriskPrompts: Array<[string, string]> = [
   ['animal-sex', 'Você já fez sexo com animais?'],
 ];
 
-const qualipenPrompts = [
+export const qualipenPrompts = [
   'Percebi algum sangramento no meu pênis no último mês.',
   'Senti mau cheiro no meu pênis no último mês.',
   'Senti alguma dificuldade ou incômodo para urinar no último mês.',
@@ -111,27 +112,66 @@ export function officialInstruments(): Array<{ catalogKey: string; definition: F
         description: 'Esta avaliação tem o objetivo de entender como o câncer de pênis afeta a sua vida. Suas respostas nos ajudarão a entender o impacto da doença no seu dia a dia.',
         imageDataUrl: imageDataUrl('qualipen.jpg'),
         authors: authors(),
-        questions: qualipenPrompts.map((prompt, index) => ({
-          id: `q${index + 1}`,
-          prompt,
-          type: 'likert',
-          alternatives: likertAlternatives,
-        })),
-        resultBands: standardResultBands,
+        questions: [],
+        resultBands: [],
+        resultDisplay: 'score',
+        dimensions: [
+          {
+            id: 'sintomas',
+            name: 'Sintomas',
+            description: '',
+            questions: qualipenPrompts.map((prompt, index) => ({
+              id: `q${index + 1}`,
+              prompt,
+              type: 'likert' as const,
+              alternatives: likertAlternatives,
+            })).filter((_, index) => [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 22, 23].includes(index)),
+            resultBands: [],
+          },
+          {
+            id: 'funcao-sexual',
+            name: 'Função sexual',
+            description: '',
+            questions: qualipenPrompts.map((prompt, index) => ({
+              id: `q${index + 1}`,
+              prompt,
+              type: 'likert' as const,
+              alternatives: likertAlternatives,
+            })).filter((_, index) => index >= 6 && index <= 11),
+            resultBands: [],
+          },
+          {
+            id: 'suporte-social',
+            name: 'Suporte social',
+            description: '',
+            questions: qualipenPrompts.map((prompt, index) => ({
+              id: `q${index + 1}`,
+              prompt,
+              type: 'likert' as const,
+              alternatives: likertAlternatives,
+            })).filter((_, index) => index >= 18 && index <= 21),
+            resultBands: [],
+          },
+        ],
       }),
     },
   ];
 }
 
 // Cadastra os instrumentos como formulários publicados. Idempotente: só
-// preenche linhas ainda sem perguntas e nunca sobrescreve edições do painel.
+// inicializa linhas ausentes ou placeholders vazios e nunca sobrescreve
+// definições editoriais, domínios, rascunhos ou snapshots publicados.
 export async function applyOfficialInstruments(client: PoolClient, fallbackOwnerId: string) {
   const report: string[] = [];
   for (const { catalogKey, definition } of officialInstruments()) {
     if (definitionState(definition) !== 'complete') throw new Error(`INSTRUMENT_INCOMPLETE:${catalogKey}`);
     const json = JSON.stringify(definition);
-    const rows = await client.query<{ id: string; has_questions: boolean }>(
-      `select id, jsonb_array_length(coalesce(definition->'questions', '[]'::jsonb)) > 0 as has_questions
+    const rows = await client.query<{ id: string; is_empty_placeholder: boolean; recover_published_stub: boolean }>(
+      `select id, definition = '{}'::jsonb as is_empty_placeholder,
+          status = 'published' and (published_definition is null or published_definition = jsonb_build_object(
+            'schemaVersion', 1, 'title', title, 'description', description, 'imageDataUrl', null,
+            'authors', '[]'::jsonb, 'questions', '[]'::jsonb, 'resultBands', '[]'::jsonb
+          )) as recover_published_stub
          from app_private.admin_forms where upper(catalog_key) = $1 for update`,
       [catalogKey],
     );
@@ -146,18 +186,18 @@ export async function applyOfficialInstruments(client: PoolClient, fallbackOwner
       continue;
     }
     for (const row of rows.rows) {
-      if (row.has_questions) { report.push(`${catalogKey}: mantido (já possui perguntas cadastradas)`); continue; }
+      if (!row.is_empty_placeholder) { report.push(`${catalogKey}: mantido (definição existente preservada)`); continue; }
       await client.query(
         `update app_private.admin_forms
-            set title = $2, description = $3, definition = $4::jsonb, definition_state = 'complete',
+            set definition = $2::jsonb, definition_state = 'complete',
                 revision = revision + 1, updated_at = now(),
-                published_definition = case when status = 'published' then $4::jsonb else published_definition end,
-                published_revision = case when status = 'published' then revision + 1 else published_revision end,
-                published_at = case when status = 'published' then now() else published_at end
-          where id = $1`,
-        [row.id, definition.title, definition.description, json],
+                published_definition = case when $3 then $2::jsonb else published_definition end,
+                published_revision = case when $3 then revision + 1 else published_revision end,
+                published_at = case when $3 then now() else published_at end
+          where id = $1 and definition = '{}'::jsonb`,
+        [row.id, json, row.recover_published_stub],
       );
-      report.push(`${catalogKey}: preenchido`);
+      report.push(`${catalogKey}: ${row.recover_published_stub ? 'preenchido e snapshot publicado recuperado' : 'preenchido'}`);
     }
   }
   return report;

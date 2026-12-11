@@ -1,32 +1,86 @@
 import type { EvaluationSnapshotResultBand } from './types';
+import { compareResultBandBounds, continuousResultBands, resultBandBoundsComplete } from '../../../shared/lib/result-bands';
+import { evaluateRawScoreScale, evaluateScoreScale, rawScoreScaleAvailable, scoreScaleAvailable, scoreScaleRange } from '../../../shared/lib/score-scale';
+import { getResultDisplay, type ResultDisplay } from '../../../shared/lib/result-display';
+
 type ScoringQuestion = { id: string; options?: readonly { id: string; score: number | null }[] };
-type ScoringBand = { id: string; minScore: number | null; maxScore: number | null; risk: string; description: string };
-type ScoringForm = { questions: readonly ScoringQuestion[]; resultBands: readonly ScoringBand[] };
+type ScoringBand = EvaluationSnapshotResultBand;
+type ScoringForm = { questions: readonly ScoringQuestion[]; resultBands: readonly ScoringBand[]; resultDisplay?: ResultDisplay };
 export type ScoreAnswer = { questionId: string; optionId: string };
-export type ScoreResult = { score: number; band: EvaluationSnapshotResultBand; percentage: number };
+export type ScoreResult = {
+  score: number;
+  band: EvaluationSnapshotResultBand;
+  /** JS approximation for display; band classification compares the exact fraction. */
+  percentage: number;
+};
+export type RawScoreResult = { resultDisplay: 'score'; score: number; minScore: number; maxScore: number; questionCount: number };
+export type EvaluationScoreResult = ScoreResult | RawScoreResult;
+
 function questionOptions(question: ScoringQuestion) { return question.options ?? []; }
-export function isScorable(form: ScoringForm): boolean {
-  return form.questions.length > 0
-    && form.questions.every((q) => questionOptions(q).length > 0
-      && questionOptions(q).every((o) => o.score !== null && Number.isFinite(o.score)))
-    && form.resultBands.length > 0
-    && form.resultBands.every((b) => b.minScore !== null && b.maxScore !== null
-      && Number.isFinite(b.minScore) && Number.isFinite(b.maxScore) && b.minScore <= b.maxScore);
+function questionScores(form: Pick<ScoringForm, 'questions'>) {
+  return form.questions.map((question) => questionOptions(question).map((option) => option.score));
 }
-export function computeScore(form: ScoringForm, answers: readonly ScoreAnswer[]): ScoreResult {
-  if (!isScorable(form)) throw new Error('SCORE_NOT_AVAILABLE');
+function structurallyValidBands(bands: readonly ScoringBand[]): boolean {
+  return resultBandBoundsComplete(continuousResultBands(bands));
+}
+
+export function isScorable(form: ScoringForm): boolean;
+export function isScorable(form: ScoringForm, resultDisplay: ResultDisplay): boolean;
+export function isScorable(form: ScoringForm, resultDisplay?: ResultDisplay | number): boolean {
+  const display = getResultDisplay(typeof resultDisplay === 'number' ? form.resultDisplay : (resultDisplay ?? form.resultDisplay));
+  return (display === 'score' ? rawScoreScaleAvailable(questionScores(form)) : scoreScaleAvailable(questionScores(form)))
+    && (display === 'score' || structurallyValidBands(form.resultBands));
+}
+
+function selectedScoresFor(form: ScoringForm, answers: readonly ScoreAnswer[]): number[] {
   if (answers.length !== form.questions.length) throw new Error('SCORE_INCOMPLETE_ANSWERS');
-  let score = 0;
-  for (const question of form.questions) {
-    const answer = answers.find((a) => a.questionId === question.id);
-    if (!answer) throw new Error('SCORE_INCOMPLETE_ANSWERS');
-    const option = questionOptions(question).find((o) => o.id === answer.optionId);
-    if (!option) throw new Error('SCORE_INVALID_ANSWER');
-    score += option.score as number;
-  }
-  const percentage = scoreToPercentage(form, score);
-  return { score, percentage, band: resolveBand(form.resultBands, percentage) };
+  const selected = new Map(answers.map(({ questionId, optionId }) => [questionId, optionId]));
+  return form.questions.map((question) => {
+    const optionId = selected.get(question.id);
+    if (optionId === undefined) throw new Error('SCORE_INCOMPLETE_ANSWERS');
+    const option = questionOptions(question).find((candidate) => candidate.id === optionId);
+    if (!option || option.score === null) throw new Error('SCORE_INVALID_ANSWER');
+    return option.score;
+  });
 }
-export function producibleScoreRange(form: Pick<ScoringForm, 'questions'>): { min: number; max: number } { return form.questions.reduce((acc, question) => { const scores = questionOptions(question).map((option) => option.score as number); return { min: acc.min + Math.min(...scores), max: acc.max + Math.max(...scores) }; }, { min: 0, max: 0 }); }
-export function scoreToPercentage(form: Pick<ScoringForm, 'questions'>, score: number): number { const { min, max } = producibleScoreRange(form); if (max <= min) return 0; const ratio = (score - min) / (max - min); return Math.max(0, Math.min(100, Math.round(ratio * 100))); }
-export function resolveBand(bands: readonly ScoringBand[], percentage: number): ScoringBand { const matches = bands.filter((b) => percentage >= (b.minScore as number) && percentage <= (b.maxScore as number)); if (matches.length === 0) throw new Error('SCORE_NO_MATCHING_BAND'); if (matches.length > 1) throw new Error('SCORE_AMBIGUOUS_BAND'); return matches[0]; }
+
+export function computeScore(form: ScoringForm, answers: readonly ScoreAnswer[]): ScoreResult {
+  if (!isScorable(form, 'interpretation')) throw new Error('SCORE_NOT_AVAILABLE');
+  const { score, percentage, compareCutoff } = evaluateScoreScale(questionScores(form), selectedScoresFor(form, answers));
+  return { score, percentage, band: resolveBandWithComparator(form.resultBands, compareCutoff) };
+}
+
+export function computeEvaluationResult(form: ScoringForm, answers: readonly ScoreAnswer[], resultDisplay?: ResultDisplay): EvaluationScoreResult {
+  const display = getResultDisplay(resultDisplay ?? form.resultDisplay);
+  if (display === 'interpretation') return computeScore(form, answers);
+  if (!isScorable(form, 'score')) throw new Error('SCORE_NOT_AVAILABLE');
+  return { resultDisplay: 'score', ...evaluateRawScoreScale(questionScores(form), selectedScoresFor(form, answers)) };
+}
+
+export function producibleScoreRange(form: Pick<ScoringForm, 'questions'>): { min: number; max: number } {
+  return scoreScaleRange(questionScores(form));
+}
+
+export function scoreToPercentage(form: Pick<ScoringForm, 'questions'>, score: number): number {
+  return evaluateScoreScale(questionScores(form), [score]).percentage;
+}
+
+export function resolveBand(bands: readonly ScoringBand[], percentage: number): ScoringBand {
+  return resolveBandWithComparator(bands, (cutoff) => percentage - cutoff);
+}
+
+function resolveBandWithComparator(bands: readonly ScoringBand[], compareCutoff: (cutoff: number) => number): ScoringBand {
+  const normalized = continuousResultBands(bands);
+  if (resultBandBoundsComplete(normalized)) {
+    const ordered = [...normalized].sort(compareResultBandBounds);
+    const match = ordered.find((band, index) => compareCutoff(band.maxScore as number) <= 0
+      && (index === 0 ? compareCutoff(band.minScore as number) >= 0 : compareCutoff(band.minScore as number) > 0));
+    if (!match) throw new Error('SCORE_NO_MATCHING_BAND');
+    return match;
+  }
+  const matches = bands.filter((band) => band.minScore !== null && band.maxScore !== null
+    && compareCutoff(band.minScore) >= 0 && compareCutoff(band.maxScore) <= 0);
+  if (matches.length === 0) throw new Error('SCORE_NO_MATCHING_BAND');
+  if (matches.length > 1) throw new Error('SCORE_AMBIGUOUS_BAND');
+  return matches[0];
+}

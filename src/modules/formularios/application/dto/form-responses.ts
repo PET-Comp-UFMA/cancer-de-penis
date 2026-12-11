@@ -1,4 +1,5 @@
 import type { FormStatus, DefinitionState } from '../../domain/types';
+import type { ResultDisplay } from '@/shared/lib/result-display';
 
 type FormQuestionResponse = {
   id: string;
@@ -7,7 +8,7 @@ type FormQuestionResponse = {
   alternatives: Array<{ id: string; label: string; score: number | null }>;
 };
 
-type FormResultBandResponse = { id: string; minScore: number | null; maxScore: number | null; risk: string; description: string };
+type FormResultBandResponse = { id: string; minScore: number | null; maxScore: number | null; risk: string; description: string; color?: string };
 
 export type FormDimensionResponse = {
   id: string;
@@ -15,6 +16,7 @@ export type FormDimensionResponse = {
   description: string;
   questions: FormQuestionResponse[];
   resultBands: FormResultBandResponse[];
+  resultDisplay?: ResultDisplay;
 };
 
 export type FormDefinitionResponse = {

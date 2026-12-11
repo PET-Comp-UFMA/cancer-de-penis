@@ -35,6 +35,11 @@ export default function AuthorsGrid({ authors }: AuthorsGridProps) {
               >
                 {author.name}
               </Typography>
+              {author.specialty ? (
+                <Typography variant="body2" sx={{ mt: 1, color: "#00ACB1", fontSize: "0.9rem", fontWeight: 600 }}>
+                  {author.specialty}
+                </Typography>
+              ) : null}
             </CardContent>
           </Card>
         </Grid>

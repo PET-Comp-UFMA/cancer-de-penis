@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { definitionState } from '../../domain/completeness';
 import { emptyFormDefinition, validateFormDefinition } from '../../domain/definition';
 import { TEXT_LIMITS } from '../../domain/limits';
+import { normalizeStoredFormResultBands } from '../../domain/normalize-result-bands';
 import type { FormRepository } from '../ports/form-repository';
 import type { PublishedFormReader } from '../ports/published-form-reader';
 import type {
@@ -29,7 +30,9 @@ export async function createForm(repository: FormRepository, command: CreateForm
 
 export async function readForm(repository: FormRepository, command: ReadFormCommand): Promise<FormDetail> {
   validateOwnerAndForm(command);
-  return repository.getOwned(command.ownerId, command.formId);
+  const form = await repository.getOwned(command.ownerId, command.formId);
+  const definition = normalizeStoredFormResultBands(form.definition);
+  return { ...form, definition, definitionState: definitionState(definition) };
 }
 
 export async function readPublishedForm(
@@ -39,7 +42,8 @@ export async function readPublishedForm(
   if (typeof command.catalogKey !== 'string' || command.catalogKey.length === 0 || command.catalogKey.length > 200) {
     throw new Error('INVALID_REQUEST');
   }
-  return reader.read(command.catalogKey);
+  const form = await reader.read(command.catalogKey);
+  return { ...form, definition: normalizeStoredFormResultBands(form.definition) };
 }
 
 export async function saveForm(repository: FormRepository, command: SaveFormCommand): Promise<FormDetail> {
@@ -57,6 +61,13 @@ export async function changeFormStatus(repository: FormRepository, command: Chan
     || !Number.isSafeInteger(command.expectedRevision) || (command.expectedRevision as number) < 0) {
     throw new Error('INVALID_REQUEST');
   }
+  if (command.status === 'published') {
+    const form = await repository.getOwned(command.ownerId, command.formId);
+    if (form.revision !== command.expectedRevision) throw new Error('FORM_REVISION_CONFLICT');
+    if (definitionState(normalizeStoredFormResultBands(form.definition)) !== 'complete') {
+      throw new Error('FORM_NOT_READY');
+    }
+  }
   return repository.updateStatus(command.ownerId, command.formId, command.status, command.expectedRevision as number);
 }
 
@@ -73,7 +84,7 @@ export async function duplicateForm(repository: FormRepository, command: Duplica
   const source = await repository.getOwned(command.ownerId, command.formId);
   const suffix = ' (cópia)';
   const title = `${(source.definition.title || source.title).slice(0, TEXT_LIMITS.title - suffix.length).trimEnd()}${suffix}`;
-  const definition = validateFormDefinition({ ...source.definition, title });
+  const definition = validateFormDefinition({ ...normalizeStoredFormResultBands(source.definition), title });
   return repository.create(command.ownerId, `FORM-${randomUUID().replaceAll('-', '').toUpperCase()}`, definition, definitionState(definition));
 }
 

@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "test:unit": "node --import tsx --test \"tests/!(*.browser|*.integration).test.ts\"",
+    "docs:diagrams:png": "node scripts/render-phase7-diagrams.mjs",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "admin:create": "tsx scripts/admin.ts create",
     "admin:reset": "tsx scripts/admin.ts reset",

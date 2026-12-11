@@ -84,6 +84,14 @@ test('createFormApplication usa as dependências injetadas para leitura administ
 
 test('createFormApplication encaminha criação, leitura, salvamento, publicação, despublicação, duplicação e exclusão', async () => {
   const { repository, calls } = observableRepository();
+  const read = repository.getOwned;
+  repository.getOwned = async (...args) => ({ ...(await read(...args)), definition: {
+    ...definition,
+    questions: [{ id: 'q', prompt: 'Pergunta', type: 'two-options', alternatives: [
+      { id: 'no', label: 'Não', score: 0 }, { id: 'yes', label: 'Sim', score: 1 },
+    ] }],
+    resultBands: [{ id: 'b', minScore: 0, maxScore: 100, risk: 'Resultado', description: '' }],
+  } });
   const application = createFormApplication({ formRepository: repository, publishedFormReader: fakePublishedReader() });
 
   await application.createOwnedForm(ownerId, definition);
@@ -166,4 +174,16 @@ test('mapeador projeta dimensões com a mesma allowlist do escopo legado', () =>
 test('mapeador preserva dimensões explicitamente vazias', () => {
   const mapped = toPublicFormDetail({ ...publicDetail, definition: { ...definition, dimensions: [] } });
   assert.deepEqual(mapped.definition.dimensions, []);
+});
+
+test('mapeador preserva a cor opcional nas faixas gerais e das dimensões', () => {
+  const mapped = toPublicFormDetail({ ...publicDetail, definition: {
+    ...definition,
+    resultBands: [{ id: 'b-1', minScore: 0, maxScore: 33, risk: 'Baixo', description: '', color: '#015D67' }],
+    dimensions: [{ id: 'dim-1', name: 'Sintomas', description: '', questions: [], resultBands: [
+      { id: 'b-2', minScore: 34, maxScore: 66, risk: 'Médio', description: '', color: '#FFEE8D' },
+    ] }],
+  } });
+  assert.equal(mapped.definition.resultBands[0].color, '#015D67');
+  assert.equal(mapped.definition.dimensions?.[0].resultBands[0].color, '#FFEE8D');
 });

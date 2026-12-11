@@ -6,10 +6,11 @@ export type Author = {
 };
 
 export const workAuthors = [
-  { name: "Francisco Alípio de Oliveira Santiago", image: "/autores/francisco-alipio.jpg" },
-  { name: "Lucivalda Viegas de Almeida", image: "/autores/lucivalda-almeida.jpg" },
-  { name: "Leticia Padilha Mendes", image: "/autores/leticia-mendes.jpg" },
-  { name: "Mariana Campos de Castro Ferreira", image: "/autores/mariana-ferreira.jpg" },
-  { name: "Vinicio dos Santos Barros", image: "/autores/vinicio-barros.jpg", imagePosition: "center 40%" },
-  { name: "Plinio da Cunha Leal", image: "/autores/plinio-leal.jpg", imagePosition: "center top" },
+  { name: "Almir Vieira Dibai Filho", specialty: "Fisioterapeuta e Docente da UFMA", image: "/autores/almir-dibai.png" },
+  { name: "Plínio da Cunha Leal", specialty: "Médico e Docente da UFMA", image: "/autores/plinio-leal.jpg", imagePosition: "center top" },
+  { name: "Francisco Alípio de Oliveira Santiago", specialty: "Médico e Doutorando do PPGSAD-UFMA", image: "/autores/francisco-alipio.jpg" },
+  { name: "Lucivalda Viegas de Almeida", specialty: "Enfermeira e Doutoranda do PPGSAD-UFMA", image: "/autores/lucivalda-almeida.jpg" },
+  { name: "Vinício dos Santos Barros", specialty: "Fisioterapeuta e Doutorando do PPGSAD-UFMA", image: "/autores/vinicio-barros.jpg", imagePosition: "center 40%" },
+  { name: "Letícia Padilha Mendes", specialty: "Profissional de Educação Física e Doutoranda do PPGSAD-UFMA", image: "/autores/leticia-mendes.jpg" },
+  { name: "Mariana Campos de Castro Ferreira", specialty: "Fisioterapeuta e Mestranda do PPGEF-UFMA", image: "/autores/mariana-ferreira.jpg" },
 ] satisfies readonly (Author & { image: string })[];

@@ -5,6 +5,8 @@ import type { FormDefinition } from "../src/modules/formularios/domain/types";
 import { slugCandidates, slugify } from "../src/modules/formularios/domain/slug";
 import { cleanAuthorName, isValidAuthorName } from "../src/modules/formularios/domain/author-name";
 import { TEXT_LIMITS } from "../src/modules/formularios/domain/limits";
+import { resultBandsComplete } from "../src/modules/formularios/domain/completeness";
+import { normalizeStoredFormResultBands } from "../src/modules/formularios/domain/normalize-result-bands";
 
 function completeDefinition(): FormDefinition {
   return {
@@ -202,4 +204,49 @@ test("cada campo de texto tem um limite de caracteres", () => {
   const longRisk = completeDefinition();
   longRisk.resultBands[0].risk = "r".repeat(TEXT_LIMITS.risk + 1);
   assert.match(reason(longRisk) ?? "", /^O resultado da faixa 1 passou do limite/);
+});
+
+test('valida e canonicaliza a cor opcional das faixas', () => {
+  const definition = completeDefinition();
+  definition.resultBands[0].color = '#aBc123';
+  assert.equal(validateFormDefinition(definition).resultBands[0].color, '#ABC123');
+
+  for (const color of [null, '#abc12', '#abcd1', 'red', 'javascript:alert(1)', 123]) {
+    const source = completeDefinition();
+    assert.throws(() => validateFormDefinition({ ...source, resultBands: [{ ...source.resultBands[0], color }] }), /FORM_INVALID_DEFINITION/);
+  }
+  assert.equal('color' in validateFormDefinition(completeDefinition()).resultBands[0], false);
+});
+
+test('faixas contínuas cobrem decimais com cortes inteiros e extremos fixos', () => {
+  const definition = completeDefinition();
+  definition.resultBands = [[0, 20], [20, 50], [50, 100]].map(([minScore, maxScore], index) => ({
+    id: `band-${index}`, minScore, maxScore, risk: `Faixa ${index}`, description: '',
+  }));
+  assert.equal(definitionState(validateFormDefinition(definition)), 'complete');
+  for (const bounds of [[[0, 20.5], [21.5, 100]], [[0, 20], [21, 100]], [[1, 100]], [[0, 99]]]) {
+    const invalid = { ...definition, resultBands: bounds.map(([minScore, maxScore], index) => ({
+      id: `band-${index}`, minScore, maxScore, risk: `Faixa ${index}`, description: '',
+    })) };
+    assert.equal(resultBandsComplete(invalid), false);
+    assert.throws(() => validateFormDefinition(invalid), /FORM_INVALID_DEFINITION/);
+  }
+});
+
+test('normaliza apenas leituras legadas completas, preservando limites superiores e conteúdo', () => {
+  const legacy = completeDefinition();
+  legacy.resultBands = [[0, 33], [34, 66], [67, 100]].map(([minScore, maxScore], index) => ({
+    id: `legacy-${index}`, minScore, maxScore, risk: `Faixa ${index}`, description: 'Preservar', color: '#123456',
+  }));
+  const before = structuredClone(legacy);
+  const normalized = normalizeStoredFormResultBands(legacy);
+  assert.deepEqual(normalized.resultBands.map(({ minScore, maxScore }) => [minScore, maxScore]), [[0, 33], [33, 66], [66, 100]]);
+  assert.deepEqual(normalized.resultBands.map(({ id, risk, description, color }) => ({ id, risk, description, color })),
+    legacy.resultBands.map(({ id, risk, description, color }) => ({ id, risk, description, color })));
+  assert.deepEqual(legacy, before);
+  assert.equal(definitionState(normalized), 'complete');
+  assert.throws(() => validateFormDefinition(legacy), /FORM_INVALID_DEFINITION/);
+  const gap = { ...legacy, resultBands: [legacy.resultBands[0], { ...legacy.resultBands[2], minScore: 60 }] };
+  assert.deepEqual(normalizeStoredFormResultBands(gap).resultBands, gap.resultBands);
+  assert.equal(definitionState(normalizeStoredFormResultBands(gap)), 'incomplete');
 });

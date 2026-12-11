@@ -1,43 +1,39 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, Link, Typography } from "@mui/material";
+import { Alert, Box, Button, Typography } from "@mui/material";
 import type { EvaluatePublishedFormResult } from "@/modules/avaliacoes/application/dto/evaluate-published-form";
-import type { FormDefinition } from "../domain/form-definitions";
-import { getFormBasePath } from "../domain/form-definitions";
-import { isScorable, type ScoreResult } from "../domain/scoring";
+import { isScorable, type EvaluationScoreResult } from "@/modules/avaliacoes/domain/scoring";
+import { getFormBasePath, type FormDefinition } from "../domain/form-definitions";
 import { useScoringSession } from "./ScoringSessionContext";
 import FormInstanceLayout from "./FormInstanceLayout";
-import RiskGauge from "./RiskGauge";
+import ResultDashboard, { type ResultDomain } from "./ResultDashboard";
+import { useAdminPreview } from "@/shared/components/AdminPreviewContext";
+
+function toResultDomain(result: EvaluationScoreResult, id: string, name: string, resultBands: FormDefinition["resultBands"]): ResultDomain {
+  if ("percentage" in result) {
+    return { id, name, percentage: result.percentage, band: result.band, resultBands };
+  }
+  return {
+    id, name, resultDisplay: "score", score: result.score,
+    minScore: result.minScore, maxScore: result.maxScore, questionCount: result.questionCount,
+  };
+}
 
 type FormResultProps = {
   form: FormDefinition;
+  publishedRevision: number;
 };
 
 type ResultView =
   | { kind: "not-scorable" }
   | { kind: "no-session" }
   | { kind: "error" }
+  | { kind: "revision-conflict" }
   | { kind: "result"; result: EvaluatePublishedFormResult };
 
-function ResultPanel({ band, percentage, title, caption }: Pick<ScoreResult, "band" | "percentage"> & { title?: string; caption?: string }) {
-  return (
-    <Box component="section" sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}>
-      {title && <Typography component="h2" sx={{ color: "#015D67", fontSize: 22, fontWeight: 700 }}>{title}</Typography>}
-      <Box sx={{ bgcolor: "#E1F5E4", border: "1.5px solid #8BC48B", borderRadius: 2, px: 2.5, py: 1.5, width: "100%", textAlign: "center" }}>
-        <Typography component="p" sx={{ color: "#0F3C3E", fontSize: 15 }}>
-          <Box component="span" sx={{ fontWeight: 700 }}>{band.risk}.</Box>{" "}{band.description}
-        </Typography>
-      </Box>
-      <Box sx={{ border: "1.5px solid #015D67", borderRadius: 3, width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, px: 3, py: 4 }}>
-        <Typography component="p" sx={{ color: "#0F3C3E", fontSize: 20, fontWeight: 700 }}>{band.risk}</Typography>
-        <RiskGauge percentage={percentage} caption={caption} />
-      </Box>
-    </Box>
-  );
-}
-
-export default function FormResult({ form }: FormResultProps) {
+export default function FormResult({ form, publishedRevision }: FormResultProps) {
+  const isAdmin = useAdminPreview();
   const { takeResult } = useScoringSession();
   const [view, setView] = useState<ResultView | null>(null);
   // takeResult is a one-time, destructive read (see ScoringSessionContext).
@@ -49,7 +45,7 @@ export default function FormResult({ form }: FormResultProps) {
   const consumedRef = useRef(false);
 
   useEffect(() => {
-    if (!isScorable(form) && !form.dimensions?.some(isScorable)) {
+    if (!isScorable(form) && !form.dimensions?.some((domain) => isScorable({ ...domain, resultDisplay: form.resultDisplay }))) {
       setView({ kind: "not-scorable" });
       return;
     }
@@ -60,15 +56,24 @@ export default function FormResult({ form }: FormResultProps) {
       setView({ kind: "no-session" });
     } else if (session.status === "error") {
       setView({ kind: "error" });
+    } else if (session.result.publishedRevision !== publishedRevision) {
+      setView({ kind: "revision-conflict" });
     } else {
       setView({ kind: "result", result: session.result });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.catalogKey]);
+  }, [form.catalogKey, publishedRevision]);
 
   const result = view?.kind === "result" ? view.result : null;
   const scopedResult = result && "dimensions" in result ? result : null;
   const general = result && "dimensions" in result ? result.general : result;
+  const domains: ResultDomain[] = [
+    ...(general ? [toResultDomain(general, "general", scopedResult ? "Resultado geral" : form.title, form.resultBands)] : []),
+    ...(scopedResult?.dimensions.map((domain) => toResultDomain(
+      domain, `dimension:${domain.id}`, domain.name,
+      form.dimensions?.find(({ id }) => id === domain.id)?.resultBands ?? [],
+    )) ?? []),
+  ];
 
   return (
     <FormInstanceLayout form={form} pageTitle={`Resultado - ${form.title}`}>
@@ -77,42 +82,24 @@ export default function FormResult({ form }: FormResultProps) {
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          gap: 5,
+          gap: 6,
           px: 2,
-          py: { xs: 6, md: 9 },
-          minHeight: 520,
+          pt: { xs: 5, md: 9 },
+          pb: { xs: 6, md: 12 },
+          minHeight: 700,
         }}
       >
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0.75,
-            color: "#015D67",
-            fontSize: 16,
-            fontWeight: 700,
-          }}
-        >
-          <Link href={getFormBasePath(form)} underline="none" sx={{ color: "inherit" }}>
-            Avaliação
-          </Link>
-          <Typography component="span">→</Typography>
-          <Typography component="span" sx={{ textDecoration: "underline" }}>
-            Resultado
-          </Typography>
-        </Box>
-
         <Typography
           component="h1"
           sx={{ color: "#015D67", fontSize: { xs: 34, md: 46 }, fontWeight: 700, textAlign: "center" }}
         >
-          Resultado {form.title.toUpperCase()}
+          Resultado
         </Typography>
 
-        <Box sx={{ width: "100%", maxWidth: 640 }}>
+        <Box sx={{ width: "100%", maxWidth: 880 }}>
           {(view === null || view.kind === "not-scorable") && (
             <Alert severity="info">
-              A tela está vinculada à instância correta do formulário. O cálculo e a interpretação clínica deste instrumento ainda não estão disponíveis nesta base.
+              O cálculo deste formulário ainda não está disponível. Confira a configuração das pontuações antes de responder novamente.
             </Alert>
           )}
           {view?.kind === "no-session" && (
@@ -125,21 +112,21 @@ export default function FormResult({ form }: FormResultProps) {
               Não foi possível calcular seu resultado. Responda o questionário novamente.
             </Alert>
           )}
-          {result && (
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              {general && <ResultPanel band={general.band} percentage={general.percentage} title={scopedResult ? "Resultado geral" : undefined} />}
-              {scopedResult?.dimensions.map(({ id, name, band, percentage }) => (
-                <ResultPanel key={id} title={name} band={band} percentage={percentage} caption="Porcentagem da pontuação" />
-              ))}
-            </Box>
+          {view?.kind === "revision-conflict" && (
+            <Alert severity="warning">
+              Este formulário foi atualizado após o cálculo. Responda a avaliação novamente para ver o resultado com a configuração atual.
+            </Alert>
           )}
-          <Button
+          {result && (
+            <ResultDashboard domains={domains} completionPath={isAdmin ? "/admin/formularios" : "/tela-avaliacao"} />
+          )}
+          {!result && <Button
             href={getFormBasePath(form)}
             variant="contained"
             sx={{ mt: 3, bgcolor: "#015D67", textTransform: "none", borderRadius: 2 }}
           >
             Voltar à avaliação
-          </Button>
+          </Button>}
         </Box>
       </Box>
     </FormInstanceLayout>
