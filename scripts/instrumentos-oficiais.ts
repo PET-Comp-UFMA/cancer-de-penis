@@ -159,14 +159,19 @@ export function officialInstruments(): Array<{ catalogKey: string; definition: F
 }
 
 // Cadastra os instrumentos como formulários publicados. Idempotente: só
-// preenche linhas ainda sem perguntas e nunca sobrescreve edições do painel.
+// inicializa linhas ausentes ou placeholders vazios e nunca sobrescreve
+// definições editoriais, domínios, rascunhos ou snapshots publicados.
 export async function applyOfficialInstruments(client: PoolClient, fallbackOwnerId: string) {
   const report: string[] = [];
   for (const { catalogKey, definition } of officialInstruments()) {
     if (definitionState(definition) !== 'complete') throw new Error(`INSTRUMENT_INCOMPLETE:${catalogKey}`);
     const json = JSON.stringify(definition);
-    const rows = await client.query<{ id: string; has_questions: boolean }>(
-      `select id, jsonb_array_length(coalesce(definition->'questions', '[]'::jsonb)) > 0 as has_questions
+    const rows = await client.query<{ id: string; is_empty_placeholder: boolean; recover_published_stub: boolean }>(
+      `select id, definition = '{}'::jsonb as is_empty_placeholder,
+          status = 'published' and (published_definition is null or published_definition = jsonb_build_object(
+            'schemaVersion', 1, 'title', title, 'description', description, 'imageDataUrl', null,
+            'authors', '[]'::jsonb, 'questions', '[]'::jsonb, 'resultBands', '[]'::jsonb
+          )) as recover_published_stub
          from app_private.admin_forms where upper(catalog_key) = $1 for update`,
       [catalogKey],
     );
@@ -181,18 +186,18 @@ export async function applyOfficialInstruments(client: PoolClient, fallbackOwner
       continue;
     }
     for (const row of rows.rows) {
-      if (row.has_questions) { report.push(`${catalogKey}: mantido (já possui perguntas cadastradas)`); continue; }
+      if (!row.is_empty_placeholder) { report.push(`${catalogKey}: mantido (definição existente preservada)`); continue; }
       await client.query(
         `update app_private.admin_forms
-            set title = $2, description = $3, definition = $4::jsonb, definition_state = 'complete',
+            set definition = $2::jsonb, definition_state = 'complete',
                 revision = revision + 1, updated_at = now(),
-                published_definition = case when status = 'published' then $4::jsonb else published_definition end,
-                published_revision = case when status = 'published' then revision + 1 else published_revision end,
-                published_at = case when status = 'published' then now() else published_at end
-          where id = $1`,
-        [row.id, definition.title, definition.description, json],
+                published_definition = case when $3 then $2::jsonb else published_definition end,
+                published_revision = case when $3 then revision + 1 else published_revision end,
+                published_at = case when $3 then now() else published_at end
+          where id = $1 and definition = '{}'::jsonb`,
+        [row.id, json, row.recover_published_stub],
       );
-      report.push(`${catalogKey}: preenchido`);
+      report.push(`${catalogKey}: ${row.recover_published_stub ? 'preenchido e snapshot publicado recuperado' : 'preenchido'}`);
     }
   }
   return report;
