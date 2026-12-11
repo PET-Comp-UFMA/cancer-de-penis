@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createFormApplication } from '../src/modules/formularios/application/service';
 import type { FormRepository } from '../src/modules/formularios/application/ports/form-repository';
 import type { FormDefinition, FormDetail, FormListItem, FormResultBand, PublicFormDetail } from '../src/modules/formularios/domain/types';
-import { toPublishedEvaluationSnapshot } from '../src/modules/avaliacoes/application/mappers/published-form-snapshot';
+import { toPublishedEvaluationSnapshot } from '../src/modules/avaliacoes/server/published-form-snapshot';
 import { createEvaluatePublishedForm } from '../src/modules/avaliacoes/application/use-cases/evaluate-published-form';
 import { computeScore, resolveBand } from '../src/modules/avaliacoes/domain/scoring';
 import type { PublishedEvaluationSnapshot } from '../src/modules/avaliacoes/domain/types';

@@ -1,5 +1,5 @@
 import type { PublicFormDetail } from '@/modules/formularios/domain/types';
-import type { PublishedEvaluationSnapshot } from '../../domain/types';
+import type { PublishedEvaluationSnapshot } from '../domain/types';
 import { continuousResultBands } from '@/shared/lib/result-bands';
 export function toPublishedEvaluationSnapshot(form: PublicFormDetail): PublishedEvaluationSnapshot {
   const mapScope = (scope: { questions: PublicFormDetail['definition']['questions']; resultBands: PublicFormDetail['definition']['resultBands'] }) => ({

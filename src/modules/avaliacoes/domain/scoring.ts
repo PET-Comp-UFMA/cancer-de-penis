@@ -1,7 +1,6 @@
 import type { EvaluationSnapshotResultBand } from './types';
 import { compareResultBandBounds, continuousResultBands, resultBandBoundsComplete } from '../../../shared/lib/result-bands';
-import { evaluateScoreScale, scoreScaleAvailable, scoreScaleRange } from '../../../shared/lib/score-scale';
-import { evaluateRawScoreScale, rawScoreScaleAvailable } from '../../../shared/lib/score-scale';
+import { evaluateRawScoreScale, evaluateScoreScale, rawScoreScaleAvailable, scoreScaleAvailable, scoreScaleRange } from '../../../shared/lib/score-scale';
 import { getResultDisplay, type ResultDisplay } from '../../../shared/lib/result-display';
 
 type ScoringQuestion = { id: string; options?: readonly { id: string; score: number | null }[] };
@@ -33,18 +32,21 @@ export function isScorable(form: ScoringForm, resultDisplay?: ResultDisplay | nu
     && (display === 'score' || structurallyValidBands(form.resultBands));
 }
 
-export function computeScore(form: ScoringForm, answers: readonly ScoreAnswer[]): ScoreResult {
-  if (!isScorable({ ...form, resultDisplay: 'interpretation' })) throw new Error('SCORE_NOT_AVAILABLE');
+function selectedScoresFor(form: ScoringForm, answers: readonly ScoreAnswer[]): number[] {
   if (answers.length !== form.questions.length) throw new Error('SCORE_INCOMPLETE_ANSWERS');
-  const selectedScores: number[] = [];
-  for (const question of form.questions) {
-    const answer = answers.find((candidate) => candidate.questionId === question.id);
-    if (!answer) throw new Error('SCORE_INCOMPLETE_ANSWERS');
-    const option = questionOptions(question).find((candidate) => candidate.id === answer.optionId);
-    if (!option) throw new Error('SCORE_INVALID_ANSWER');
-    selectedScores.push(option.score as number);
-  }
-  const { score, percentage, compareCutoff } = evaluateScoreScale(questionScores(form), selectedScores);
+  const selected = new Map(answers.map(({ questionId, optionId }) => [questionId, optionId]));
+  return form.questions.map((question) => {
+    const optionId = selected.get(question.id);
+    if (optionId === undefined) throw new Error('SCORE_INCOMPLETE_ANSWERS');
+    const option = questionOptions(question).find((candidate) => candidate.id === optionId);
+    if (!option || option.score === null) throw new Error('SCORE_INVALID_ANSWER');
+    return option.score;
+  });
+}
+
+export function computeScore(form: ScoringForm, answers: readonly ScoreAnswer[]): ScoreResult {
+  if (!isScorable(form, 'interpretation')) throw new Error('SCORE_NOT_AVAILABLE');
+  const { score, percentage, compareCutoff } = evaluateScoreScale(questionScores(form), selectedScoresFor(form, answers));
   return { score, percentage, band: resolveBandWithComparator(form.resultBands, compareCutoff) };
 }
 
@@ -52,16 +54,7 @@ export function computeEvaluationResult(form: ScoringForm, answers: readonly Sco
   const display = getResultDisplay(resultDisplay ?? form.resultDisplay);
   if (display === 'interpretation') return computeScore(form, answers);
   if (!isScorable(form, 'score')) throw new Error('SCORE_NOT_AVAILABLE');
-  if (answers.length !== form.questions.length) throw new Error('SCORE_INCOMPLETE_ANSWERS');
-  const selectedScores: number[] = [];
-  for (const question of form.questions) {
-    const answer = answers.find((candidate) => candidate.questionId === question.id);
-    if (!answer) throw new Error('SCORE_INCOMPLETE_ANSWERS');
-    const option = questionOptions(question).find((candidate) => candidate.id === answer.optionId);
-    if (!option) throw new Error('SCORE_INVALID_ANSWER');
-    selectedScores.push(option.score as number);
-  }
-  return { resultDisplay: 'score', ...evaluateRawScoreScale(questionScores(form), selectedScores) };
+  return { resultDisplay: 'score', ...evaluateRawScoreScale(questionScores(form), selectedScoresFor(form, answers)) };
 }
 
 export function producibleScoreRange(form: Pick<ScoringForm, 'questions'>): { min: number; max: number } {

@@ -12,6 +12,19 @@ function answers(questions: readonly { id: string; options: readonly { id: strin
   return questions.map((item) => ({ questionId: item.id, optionId: item.options[optionIndex].id }));
 }
 
+test('os dois modos associam alternativas à pergunta mesmo quando as respostas chegam fora de ordem', () => {
+  const form = {
+    questions: [
+      { id: 'q1', options: [{ id: 'sim', score: 1 }, { id: 'nao', score: 0 }] },
+      { id: 'q2', options: [{ id: 'sim', score: 4 }, { id: 'nao', score: 0 }] },
+    ],
+    resultBands: [{ id: 'todas', minScore: 0, maxScore: 100, risk: 'Faixa de teste', description: '' }],
+  };
+  const reversed = [{ questionId: 'q2', optionId: 'sim' }, { questionId: 'q1', optionId: 'nao' }];
+  assert.equal(computeScore(form, reversed).percentage, 80);
+  assert.equal(computeEvaluationResult(form, reversed, 'score').score, 4);
+});
+
 test('modo score calcula o placar exato, inclusive valores negativos, sem percentual ou faixa', () => {
   const form = { resultDisplay: 'score' as const, questions: [question('q1', [-2, 0, 2]), question('q2', [-3, 1, 4])], resultBands: [] };
   const result = computeEvaluationResult(form, answers(form.questions, 0));

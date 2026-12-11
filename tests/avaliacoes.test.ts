@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createEvaluatePublishedForm } from '@/modules/avaliacoes/application/use-cases/evaluate-published-form';
 import type { PublishedEvaluationSnapshot } from '@/modules/avaliacoes/domain/types';
 import { createEvaluationSubmissionController } from '@/modules/avaliacoes/presentation/submission';
-import { toPublishedEvaluationSnapshot } from '@/modules/avaliacoes/application/mappers/published-form-snapshot';
+import { toPublishedEvaluationSnapshot } from '@/modules/avaliacoes/server/published-form-snapshot';
 import type { PublicFormDetail } from '@/modules/formularios/domain/types';
 
 const snapshot: PublishedEvaluationSnapshot = {

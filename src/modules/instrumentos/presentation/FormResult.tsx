@@ -3,10 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Typography } from "@mui/material";
 import type { EvaluatePublishedFormResult } from "@/modules/avaliacoes/application/dto/evaluate-published-form";
-import type { EvaluationScoreResult } from "@/modules/avaliacoes/domain/scoring";
-import type { FormDefinition } from "../domain/form-definitions";
-import { getFormBasePath } from "../domain/form-definitions";
-import { isScorable } from "../domain/scoring";
+import { isScorable, type EvaluationScoreResult } from "@/modules/avaliacoes/domain/scoring";
+import { getFormBasePath, type FormDefinition } from "../domain/form-definitions";
 import { useScoringSession } from "./ScoringSessionContext";
 import FormInstanceLayout from "./FormInstanceLayout";
 import ResultDashboard, { type ResultDomain } from "./ResultDashboard";

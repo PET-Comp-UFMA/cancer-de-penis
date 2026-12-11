@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toPublicDefinition } from '../src/modules/instrumentos/domain/form-definitions';
-import { computeScore } from '../src/modules/instrumentos/domain/scoring';
-import { computeEvaluationResult } from '../src/modules/avaliacoes/domain/scoring';
+import { computeEvaluationResult, computeScore } from '../src/modules/avaliacoes/domain/scoring';
 import { definitionState } from '../src/modules/formularios/application/service';
 import type { FormDefinition as EditableFormDefinition } from '../src/modules/formularios/domain/types';
 import { officialInstruments } from '../scripts/instrumentos-oficiais';
