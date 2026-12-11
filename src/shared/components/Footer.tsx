@@ -36,7 +36,7 @@ const realizationLogoSx = {
 export default function Footer() {
   return (
     <Box component="footer" sx={{ bgcolor: "#015D67", color: "#FAFCFC", borderTop: "1px solid #fff" }}>
-      <Box sx={{ px: { xs: 3, sm: 4, lg: 5 }, pt: { xs: 4, lg: "57px" }, pb: { xs: 4, lg: "66px" } }}>
+      <Box sx={{ px: { xs: 3, sm: 4, lg: 5 }, pt: { xs: 4, lg: "26px" }, pb: { xs: 4, lg: "30px" } }}>
         <Box
           sx={{
             display: "grid",

@@ -27,7 +27,7 @@ export default function Hospitais() {
       href:"https://abeas.org.br/hospital-de-cancer-do-maranhao/",
     },
     {
-      nome: "Uromar - Inatituto de Urologia do Maranhão",
+      nome: "Uromar - Instituto de Urologia do Maranhão",
       local: "Av. Prof. Carlos Cunha, 2.000, Ed. Medical Center II,  Jaracaty, São Luís - MA",
       imagem: "/Hospital (4).svg",
       href: "https://uromar.com.br/"

@@ -12,6 +12,7 @@ import {
   ListItemText,
 } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useAdminPreview } from "./AdminPreviewContext";
@@ -41,10 +42,11 @@ export default function Header() {
         <Toolbar sx={{ display: "flex", justifyContent: "space-between" }}>
           {/* Logo */}
           <Box component="a" href="/" aria-label="Página inicial" sx={{ display: "flex", alignItems: "center" }}>
-            <img
+            <Image
               src="/logo-avaliapen.svg"
-              alt="Logo site"
-              style={{ height: 60 }}
+              alt=""
+              width={140}
+              height={60}
             />
           </Box>
 
@@ -89,6 +91,9 @@ export default function Header() {
 
           {/* Botão Mobile */}
           <IconButton
+            aria-label="Abrir menu de navegação"
+            aria-expanded={open}
+            aria-controls={open ? "menu-publico" : undefined}
             sx={{ display: { xs: "flex", md: "none" }, color: "#fff" }}
             onClick={() => setOpen(true)}
           >
@@ -99,6 +104,9 @@ export default function Header() {
 
       <Drawer anchor="right" open={open} onClose={() => setOpen(false)}>
         <Box
+          id="menu-publico"
+          component="nav"
+          aria-label="Menu principal"
           sx={{
             width: 260,
             bgcolor: "#015D67",
