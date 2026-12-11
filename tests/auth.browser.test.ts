@@ -306,7 +306,7 @@ test('browser: admin entry, help navigation, required password change and mobile
       await expect(names).toHaveText(questionOrder);
       await next.click();
       await next.click();
-      await expect(editor.getByRole('heading', { name: /Resultados por domínio/ })).toBeVisible();
+      await expect(editor.getByRole('heading', { level: 2, name: '04 — Resultados', exact: true })).toBeVisible();
       await expect(editor.getByTestId('save-form')).toBeEnabled();
       const publish = editor.getByTestId('publish-form');
       await expect(publish).toBeDisabled();
@@ -318,20 +318,14 @@ test('browser: admin entry, help navigation, required password change and mobile
         const minimum = band.getByLabel('De (%)', { exact: true });
         const maximum = band.getByLabel('Até (%)', { exact: true });
         const risk = band.getByLabel('Resultado/Risco', { exact: true });
-        await expect(minimum).toHaveAttribute('aria-invalid', 'true');
-        await expect(maximum).toHaveAttribute('aria-invalid', 'true');
+        await expect(minimum).toBeDisabled();
+        await expect(minimum).toHaveValue('0');
+        await expect(maximum).toBeDisabled();
+        await expect(maximum).toHaveValue('100');
         await expect(risk).toHaveAttribute('aria-invalid', 'true');
-        await minimum.fill('100');
-        await maximum.fill('0');
-        await risk.fill(`Faixa de teste ${index + 1}`);
-        await expect(minimum).toHaveAttribute('aria-invalid', 'true');
-        await expect(maximum).toHaveAttribute('aria-invalid', 'true');
-        await expect(risk).toHaveAttribute('aria-invalid', 'false');
-        await minimum.fill('0');
-        await maximum.fill('75');
-        await expect(editor.getByText('As faixas devem cobrir de 0 a 100%, sem lacunas ou sobreposições.', { exact: true })).toBeVisible();
         await expect(publish).toBeDisabled();
-        await maximum.fill('100');
+        await risk.fill(`Faixa de teste ${index + 1}`);
+        await expect(risk).toHaveAttribute('aria-invalid', 'false');
         await expect(minimum).toHaveAttribute('aria-invalid', 'false');
         await expect(maximum).toHaveAttribute('aria-invalid', 'false');
       }
@@ -343,7 +337,7 @@ test('browser: admin entry, help navigation, required password change and mobile
       await next.click();
       await next.click();
       await next.click();
-      await expect(editor.getByRole('heading', { name: /Resultados por domínio/ })).toBeVisible();
+      await expect(editor.getByRole('heading', { level: 2, name: '04 — Resultados', exact: true })).toBeVisible();
       await editor.getByRole('button', { name: 'Voltar para Meus Formulários', exact: true }).click();
       await expect(page).toHaveURL(`${base}/admin/formularios`);
 
@@ -368,7 +362,7 @@ test('browser: admin entry, help navigation, required password change and mobile
       await expect(editor.getByRole('heading', { name: /Perguntas por domínio/ })).toBeVisible();
       await expect(leaveDialog).toBeHidden();
       await editor.getByRole('button', { name: 'Próxima Etapa', exact: true }).click();
-      await expect(editor.getByRole('heading', { name: /Resultados por domínio/ })).toBeVisible();
+      await expect(editor.getByRole('heading', { level: 2, name: '04 — Resultados', exact: true })).toBeVisible();
       await expect(leaveDialog).toBeHidden();
       await expect(editedBand.getByLabel('Resultado/Risco', { exact: true })).toHaveValue('Faixa alterada sem salvar');
 

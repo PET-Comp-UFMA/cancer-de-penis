@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
-import { freePort } from './helpers/postgres';
+import { freePort, removeOwnedTempDirectory, stopProcessTree } from './helpers/postgres';
 import type { FormResultBand } from '../src/modules/formularios/domain/types';
 
 test('results: proportional arc, domain navigation, configured legend and responsive layout', { timeout: 180_000 }, async () => {
@@ -24,7 +23,7 @@ test('results: proportional arc, domain navigation, configured legend and respon
   await fs.symlink(path.join(root, 'node_modules'), path.join(fixture, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, [path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next'), 'dev', '--webpack', '-p', String(port)], { cwd: fixture, windowsHide: true, stdio: 'ignore' });
+  const server = spawn(process.execPath, [path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next'), 'dev', '--webpack', '-p', String(port)], { cwd: fixture, detached: process.platform !== 'win32', windowsHide: true, stdio: 'ignore' });
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
     const deadline = Date.now() + 60_000;
@@ -358,10 +357,8 @@ test('results: proportional arc, domain navigation, configured legend and respon
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
-    if (server.pid && server.exitCode === null) {
-      if (process.platform === 'win32') await promisify(execFile)('taskkill.exe', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true, timeout: 10_000 }).catch(() => server.kill());
-      else server.kill('SIGTERM');
-    }
+    const terminated = await stopProcessTree(server);
+    if (terminated) await removeOwnedTempDirectory(fixture, /^results-app-/);
     server.stdout?.destroy();
     server.stderr?.destroy();
     server.unref();

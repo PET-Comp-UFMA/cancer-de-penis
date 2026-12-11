@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
-import { freePort, startNext, startPostgres } from './helpers/postgres';
+import { freePort, removeOwnedTempDirectory, startNext, startPostgres } from './helpers/postgres';
 import { hashToken } from '../src/modules/auth/infrastructure/crypto';
 import { provisionUser, resetPassword, disableUser } from '../src/modules/auth/server/service';
 import { closePool } from '../src/modules/auth/infrastructure/db';
@@ -202,20 +202,27 @@ test('role guard denies responsible-only account and database stores only creden
 test('runtime setup creates a limited login without changing the real local configuration', async () => {
   const directory = await mkdtemp(path.join(process.cwd(), '.auth-test', 'runtime-'));
   await writeFile(path.join(directory, '.env.local'), 'DATABASE_URL=' + db.url + '\nDATABASE_SSL=false\n');
-  const execution = await promisify(execFile)(process.execPath,
-    [path.join(process.cwd(), 'node_modules/tsx/dist/cli.mjs'), path.join(process.cwd(), 'scripts/db-runtime.ts')],
-    { cwd: directory, windowsHide: true, env: { ...process.env, DATABASE_URL: db.url, DATABASE_ADMIN_URL: db.url } });
-  const config = await readFile(path.join(directory, '.env.local'), 'utf8');
-  const url = config.split(/\r?\n/).find(line => line.startsWith('DATABASE_URL='))!.slice('DATABASE_URL='.length);
-  assert.equal(new URL(url).username, 'avaliapen_runtime');
-  assert.ok(!execution.stdout.includes(new URL(url).password));
-  const limited = new Pool({ connectionString: url });
+  let processExited = false;
   try {
-    await limited.query('SELECT id FROM app_private.admin_users');
-    await limited.query("INSERT INTO app_private.auth_rate_limits(bucket_key) VALUES ('permission-test')");
-    await assert.rejects(limited.query('TRUNCATE app_private.admin_users CASCADE'), /permission denied/);
-    await assert.rejects(limited.query("CREATE TABLE app_private.not_allowed(id int)"), /permission denied/);
-    const permissions = await limited.query("SELECT rolcreatedb,rolcreaterole,rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user");
-    assert.deepEqual(permissions.rows[0], { rolcreatedb: false, rolcreaterole: false, rolsuper: false, rolbypassrls: false });
-  } finally { await limited.end(); }
+    const execution = await promisify(execFile)(process.execPath,
+      [path.join(process.cwd(), 'node_modules/tsx/dist/cli.mjs'), path.join(process.cwd(), 'scripts/db-runtime.ts')],
+      { cwd: directory, windowsHide: true, env: { ...process.env, DATABASE_URL: db.url, DATABASE_ADMIN_URL: db.url } });
+    processExited = true;
+    const config = await readFile(path.join(directory, '.env.local'), 'utf8');
+    const url = config.split(/\r?\n/).find(line => line.startsWith('DATABASE_URL='))!.slice('DATABASE_URL='.length);
+    assert.equal(new URL(url).username, 'avaliapen_runtime');
+    assert.ok(!execution.stdout.includes(new URL(url).password));
+    const limited = new Pool({ connectionString: url });
+    try {
+      await limited.query('SELECT id FROM app_private.admin_users');
+      await limited.query("INSERT INTO app_private.auth_rate_limits(bucket_key) VALUES ('permission-test')");
+      await assert.rejects(limited.query('TRUNCATE app_private.admin_users CASCADE'), /permission denied/);
+      await assert.rejects(limited.query("CREATE TABLE app_private.not_allowed(id int)"), /permission denied/);
+      const permissions = await limited.query("SELECT rolcreatedb,rolcreaterole,rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user");
+      assert.deepEqual(permissions.rows[0], { rolcreatedb: false, rolcreaterole: false, rolsuper: false, rolbypassrls: false });
+    } finally { await limited.end(); }
+  } finally {
+    // Keep failed runtime fixtures: db-runtime may leave a recovery file for diagnosis.
+    if (processExited) await removeOwnedTempDirectory(directory, /^runtime-/);
+  }
 });

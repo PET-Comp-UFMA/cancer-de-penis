@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn, execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { chromium, expect } from "@playwright/test";
-import { freePort } from "./helpers/postgres";
+import { freePort, removeOwnedTempDirectory, stopProcessTree } from "./helpers/postgres";
 
 async function startPreview(root: string) {
   await fs.mkdir(path.join(root, ".auth-test"), { recursive: true });
@@ -22,7 +21,7 @@ async function startPreview(root: string) {
 
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, [path.join(root, "node_modules", "next", "dist", "bin", "next"), "dev", "--webpack", "-p", String(port)], { cwd: fixture, windowsHide: true, stdio: "ignore" });
+  const server = spawn(process.execPath, [path.join(root, "node_modules", "next", "dist", "bin", "next"), "dev", "--webpack", "-p", String(port)], { cwd: fixture, detached: process.platform !== "win32", windowsHide: true, stdio: "ignore" });
   const deadline = Date.now() + 60_000;
   let ready = false;
   while (Date.now() < deadline) {
@@ -31,23 +30,24 @@ async function startPreview(root: string) {
     if (server.exitCode !== null) throw new Error(`Preview server exited with ${server.exitCode}`);
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  assert.ok(ready, "isolated Next preview started");
-  return { base, server };
+  if (!ready) {
+    if (await stopPreview(server)) await removeOwnedTempDirectory(fixture, /^results-animation-app-/);
+    throw new Error("Isolated Next preview did not start");
+  }
+  return { base, server, fixture };
 }
 
 async function stopPreview(server: ReturnType<typeof spawn>) {
-  if (server.pid && server.exitCode === null) {
-    if (process.platform === "win32") await promisify(execFile)("taskkill.exe", ["/PID", String(server.pid), "/T", "/F"], { windowsHide: true, timeout: 10_000 }).catch(() => server.kill());
-    else server.kill("SIGTERM");
-  }
+  const terminated = await stopProcessTree(server);
   server.stdout?.destroy();
   server.stderr?.destroy();
   server.unref();
+  return terminated;
 }
 
 test("results animation: progress, announcements, motion preferences, navigation and cleanup", { timeout: 180_000 }, async () => {
   const root = process.cwd();
-  const { base, server } = await startPreview(root);
+  const { base, server, fixture } = await startPreview(root);
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
     browser = await chromium.launch({ headless: true, channel: process.env.AUTH_BROWSER_CHANNEL || "msedge" });
@@ -181,6 +181,6 @@ test("results animation: progress, announcements, motion preferences, navigation
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser?.close();
-    await stopPreview(server);
+    if (await stopPreview(server)) await removeOwnedTempDirectory(fixture, /^results-animation-app-/);
   }
 });

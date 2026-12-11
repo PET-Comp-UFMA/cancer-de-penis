@@ -35,17 +35,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Scoring tests
-        run: npm run test:scoring
-
-      - name: Pure application tests
-        run: >-
-          npx tsx --test
-          tests/auth.application.test.ts
-          tests/avaliacoes.test.ts
-          tests/formularios.application.test.ts
-          tests/phase0.public-projection.characterization.test.ts
-          tests/postgres-pool.compatibility.test.ts
+      - name: Unit tests
+        run: npm run test:unit
 
       - name: Production build
         run: npm run build -- --webpack
