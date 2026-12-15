@@ -11,7 +11,7 @@ export const helpSections: {
     label: "Visão geral",
     title: "Visão geral",
     content: (
-      <p>
+      <p id="gerenciar">
         Em <strong>Meus Formulários</strong>, use a busca para encontrar um formulário
         e veja se ele está publicado. Na coluna <strong>Ações</strong>, escolha o que
         deseja fazer.
@@ -24,7 +24,7 @@ export const helpSections: {
     title: "Criar e editar formulários",
     content: (
       <>
-        <p>
+        <p id="dados">
           Crie um novo formulário para começar. Clique em <strong>Novo formulário</strong>,
           preencha o nome e use <strong>Próxima Etapa</strong>.
         </p>
@@ -46,7 +46,7 @@ export const helpSections: {
           Cada domínio reúne perguntas sobre um tema e tem seu próprio resultado.
           Dê um nome ao primeiro e use <strong>Adicionar domínio</strong> se precisar de outros.
         </p>
-        <p>
+        <p id="perguntas">
           Na etapa seguinte, preencha a primeira pergunta de cada domínio, as alternativas
           e os pontos de cada resposta. Para incluir outras perguntas, use <strong>Adicionar pergunta</strong>.
         </p>

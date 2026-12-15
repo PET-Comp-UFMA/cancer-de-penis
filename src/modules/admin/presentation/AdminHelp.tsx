@@ -173,6 +173,7 @@ export default function AdminHelp() {
                     typography: "body1",
                     color: TEXT,
                     lineHeight: 1.75,
+                    "& p[id]": { scrollMarginTop: "92px" },
                     "& ul, & ol": { paddingInlineStart: "1.5em" },
                     "& li + li": { mt: 0.5 },
                   }}
