@@ -16,6 +16,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useAdminPreview } from "./AdminPreviewContext";
+import { headerNavLinkSx } from "./headerNavLinkSx";
 
 const menuItems = [
   { label: "Início", href: "/" },
@@ -59,29 +60,7 @@ export default function Header() {
                   key={item.label}
                   href={item.href}
                   underline="none"
-                  sx={{
-                    color: "#fff",
-                    fontWeight: 500,
-                    position: "relative",
-                    pb: "6px",
-                    whiteSpace: "nowrap",
-
-                    "&::after": {
-                      content: '""',
-                      position: "absolute",
-                      left: 0,
-                      bottom: 0,
-                      width: "100%",
-                      height: "2px",
-                      bgcolor: "#fff",
-                      transform: isActive ? "scaleX(1)" : "scaleX(0)",
-                      transition: "transform 0.2s ease-in-out",
-                    },
-
-                    "&:hover::after": {
-                      transform: "scaleX(1)",
-                    },
-                  }}
+                  sx={headerNavLinkSx(isActive)}
                 >
                   {item.label}
                 </Link>

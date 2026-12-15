@@ -31,7 +31,7 @@ test('instrumentos oficiais são formulários comuns completos e publicáveis', 
     assert.equal(definition.authors.length, 7);
     assert.deepEqual(definition.authors.map((author) => author.name), workAuthors.map((author) => author.name));
     assert.deepEqual(definition.authors.map((author) => author.institution), workAuthors.map((author) => author.specialty));
-    assert.ok(definition.authors.every((author) => author.imageDataUrl?.startsWith(author.name === 'Almir Vieira Dibai Filho' ? 'data:image/png;base64,' : 'data:image/jpeg;base64,')));
+    assert.ok(definition.authors.every((author) => author.imageDataUrl?.startsWith('data:image/jpeg;base64,')));
   }
 });
 
