@@ -74,7 +74,7 @@ test('browser: admin entry, help navigation, required password change and mobile
     await expect(page).toHaveURL(`${base}/admin/ajuda#criar-editar`);
     await expect(page.getByRole('heading', { name: 'Criar e editar formulários' })).toBeInViewport();
     await helpIndex.getByRole('link', { name: 'Perguntas frequentes', exact: true }).click();
-    const questionName = 'O endereço público muda depois de republicar?';
+    const questionName = 'As alterações são salvas automaticamente?';
     const question = page.getByRole('button', { name: questionName });
     await expect(question).toHaveAttribute('aria-expanded', 'false');
     await question.click();
